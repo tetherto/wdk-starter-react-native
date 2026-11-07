@@ -1,8 +1,9 @@
 import React from 'react';
 import { View, Image } from 'react-native';
-import { useRouter } from 'expo-router';
-import { Screen, Text, Button } from '@/components';
+import { Redirect, useRouter } from 'expo-router';
+import { Screen, Text, Button, LoadingState } from '@/components';
 import { useResponsive } from '@/theme/responsive';
+import { useNoWalletOnEntry } from '@/wdk/hooks/useNoWalletOnEntry';
 
 
 // using a proper cropped asset (e.g. measure it in an image editor: w / h).
@@ -12,9 +13,18 @@ const LOGO_ASPECT_RATIO = 2.79;
 // growing to dominate large screens just because wp(55) is a big number there.
 const LOGO_MAX_WIDTH = 360;
 
+/**
+ * Opened while a wallet already exists, e.g. from a link, it redirects away
+ * (see wdk/hooks/useNoWalletOnEntry.ts).
+ */
 export default function Welcome() {
   const router = useRouter();
   const { wp } = useResponsive();
+  const entry = useNoWalletOnEntry();
+
+  if (entry === 'checking') return <LoadingState />;
+  if (entry === 'finishImport') return <Redirect href="/(onboarding)/password?mode=import" />;
+  if (entry === 'blocked') return <Redirect href="/" />;
 
   const logoWidth = Math.min(wp(55), LOGO_MAX_WIDTH);
   const logoHeight = logoWidth / LOGO_ASPECT_RATIO;

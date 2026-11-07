@@ -1,9 +1,11 @@
 import React, { useState } from 'react';
 import { View } from 'react-native';
-import { useRouter } from 'expo-router';
+import { Redirect, useRouter } from 'expo-router';
 import { Eye } from 'lucide-react-native';
-import { Screen, ScreenHeader, Text, Button, Pill, SeedWordGrid } from '@/components';
+import { Screen, ScreenHeader, Text, Button, Pill, SeedWordGrid, LoadingState } from '@/components';
 import { useWalletActions } from '@/wdk/hooks/useWalletActions';
+import { useNoWalletOnEntry } from '@/wdk/hooks/useNoWalletOnEntry';
+import { usePendingMnemonic } from '@/state/pendingMnemonic';
 import { useTheme } from '@/theme';
 import { useResponsive } from '@/theme/responsive';
 
@@ -14,22 +16,34 @@ import { useResponsive } from '@/theme/responsive';
  * 12, but the underlying generateSeed() already accepts either — this screen
  * adds the toggle so the choice is available now rather than bolted on later.
  * Defaults to 12 until the person picks 24.
+ *
+ * Opened while a wallet already exists, e.g. from a link, it redirects away
+ * (see wdk/hooks/useNoWalletOnEntry.ts): otherwise going on from
+ * here could replace that wallet with a new phrase.
  */
 export default function SeedHidden() {
   const router = useRouter();
   const theme = useTheme();
   const { moderateScale } = useResponsive();
   const { generateSeed } = useWalletActions();
+  const setPendingMnemonic = usePendingMnemonic((s) => s.setMnemonic);
   const [wordCount, setWordCount] = useState<12 | 24>(12);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const entry = useNoWalletOnEntry();
+
+  if (entry === 'checking') return <LoadingState />;
+  if (entry === 'finishImport') return <Redirect href="/(onboarding)/password?mode=import" />;
+  if (entry === 'blocked') return <Redirect href="/" />;
 
   const reveal = async () => {
     setLoading(true);
     setError(null);
     try {
       const mnemonic = await generateSeed(wordCount);
-      router.push({ pathname: '/(onboarding)/seed-revealed', params: { mnemonic } });
+      // Kept in memory, not in route params: see state/pendingMnemonic.ts.
+      setPendingMnemonic(mnemonic);
+      router.push('/(onboarding)/seed-revealed');
     } catch (e: any) {
       setError(e?.message ?? 'Failed to generate recovery phrase');
     } finally {

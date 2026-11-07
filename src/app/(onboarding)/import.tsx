@@ -1,8 +1,10 @@
 import React, { useState } from 'react';
 import { View } from 'react-native';
-import { useRouter } from 'expo-router';
-import { Screen, ScreenHeader, Text, Button, Pill, SeedWordInputGrid } from '@/components';
+import { Redirect, useRouter } from 'expo-router';
+import { Screen, ScreenHeader, Text, Button, Pill, SeedWordInputGrid, LoadingState } from '@/components';
 import { useWalletActions } from '@/wdk/hooks/useWalletActions';
+import { useNoWalletOnEntry } from '@/wdk/hooks/useNoWalletOnEntry';
+import { usePendingImport } from '@/state/pendingImport';
 
 /**
  * Import recovery phrase. Matches the prototype's `seed-import` screen: a
@@ -16,11 +18,18 @@ import { useWalletActions } from '@/wdk/hooks/useWalletActions';
  * Flow: import wallet HERE (restore + unlock via WDK) -> push to password
  * (mode=import, which sets up the app password vault but does NOT call
  * importWallet again, since it's already done) -> cloud-backup. This mirrors
- * exactly how password.tsx already expects the import flow to work.
+ * exactly how password.tsx already expects the import flow to work. The
+ * pendingImport record is what lets password.tsx tell it was pushed from
+ * here rather than opened by a link (see state/pendingImport.ts).
+ *
+ * Opened while a wallet already exists, e.g. from a link, it redirects away
+ * (see wdk/hooks/useNoWalletOnEntry.ts).
  */
 export default function Import() {
   const router = useRouter();
   const { importWallet } = useWalletActions();
+  const markImported = usePendingImport((s) => s.markImported);
+  const entry = useNoWalletOnEntry();
   const [wordCount, setWordCount] = useState<12 | 24>(12);
   const [words, setWords] = useState<string[]>(Array(24).fill(''));
   const [busy, setBusy] = useState(false);
@@ -29,12 +38,17 @@ export default function Import() {
   const filled = words.slice(0, wordCount).filter((w) => w.trim().length > 0);
   const canImport = filled.length === wordCount;
 
+  if (entry === 'checking') return <LoadingState />;
+  if (entry === 'finishImport') return <Redirect href="/(onboarding)/password?mode=import" />;
+  if (entry === 'blocked') return <Redirect href="/" />;
+
   const onImport = async () => {
     setError(null);
     setBusy(true);
     try {
       const mnemonic = words.slice(0, wordCount).map((w) => w.trim()).join(' ');
       await importWallet(mnemonic);
+      markImported();
       router.push('/(onboarding)/password?mode=import');
     } catch (e: any) {
       setError(e?.message ?? 'Could not import wallet. Check your recovery phrase and try again.');
