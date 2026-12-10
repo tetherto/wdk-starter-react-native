@@ -1,19 +1,26 @@
 // WDK WalletConnect test dApp. Bundled and served by serve.mjs; see
 // docs/WALLETCONNECT.md ("Testing with the test dApp").
 import { SignClient } from '@walletconnect/sign-client'
-import { createPublicClient, http, toHex, verifyMessage, verifyTypedData, parseEventLogs, erc20Abi, maxUint256 } from 'viem'
+import { createPublicClient, http, toHex, verifyMessage, verifyTypedData, parseEventLogs, erc20Abi, maxUint256, keccak256, sha256, recoverAddress, stringToBytes, hexToBytes, bytesToHex } from 'viem'
 import { entryPoint08Abi } from 'viem/account-abstraction'
 import { sepolia } from 'viem/chains'
 
 /* global WC_PROJECT_ID */
-// Every chain the wallet can offer. Transactions are only tested on Sepolia.
-const CHAINS = { 'eip155:11155111': 'Sepolia', 'eip155:42161': 'Arbitrum', 'eip155:137': 'Polygon' }
+// Every chain the wallet can offer. Transactions are only sent on Sepolia.
+const SOLANA = 'solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp'
+const TRON = 'tron:0x2b6653dc'
+const CHAINS = { 'eip155:11155111': 'Sepolia', 'eip155:42161': 'Arbitrum', 'eip155:137': 'Polygon', [SOLANA]: 'Solana', [TRON]: 'Tron' }
 const SEPOLIA = 'eip155:11155111'
 const sepoliaClient = createPublicClient({ chain: sepolia, transport: http('https://ethereum-sepolia-rpc.publicnode.com') })
 // The wallet's Sepolia test USDT (src/wdk/networks.ts).
 const TEST_USDT = '0xd077A400968890Eacc75cdc901F0356c943e4fDb'
 const SPENDER = '0x000000000000000000000000000000000000dEaD'
 const METHODS = ['personal_sign', 'eth_signTypedData_v4', 'eth_sendTransaction']
+const NAMESPACES = {
+  eip155: { chains: Object.keys(CHAINS).filter((id) => id.startsWith('eip155:')), methods: METHODS, events: ['chainChanged', 'accountsChanged'] },
+  solana: { chains: [SOLANA], methods: ['solana_signMessage', 'solana_signTransaction'], events: [] },
+  tron: { chains: [TRON], methods: ['tron_signMessage', 'tron_signTransaction'], events: [] }
+}
 
 const $ = (id) => document.getElementById(id)
 let client, session, address
@@ -43,20 +50,25 @@ const errorText = (e) => e?.message || (e?.code !== undefined ? `code ${e.code}`
 
 // ── Session ───────────────────────────────────────────────────────────────
 
-function approvedChains () {
-  return session ? [...new Set(session.namespaces.eip155.accounts.map((a) => a.split(':').slice(0, 2).join(':')))] : []
+// CAIP-10 accounts of every approved namespace, as [chain, address].
+function approvedAccounts () {
+  if (!session) return []
+  return Object.values(session.namespaces).flatMap((ns) => ns.accounts).map((account) => {
+    const [namespace, reference, ...rest] = account.split(':')
+    return [`${namespace}:${reference}`, rest.join(':')]
+  })
 }
 
+const approvedChains = () => [...new Set(approvedAccounts().map(([chain]) => chain))]
+
 const activeChain = () => $('chain').value
+const activeNamespace = () => activeChain().split(':')[0]
 
 function render () {
   const connected = !!session
   $('connect').hidden = connected
   $('disconnect').hidden = !connected
   $('wallet').textContent = connected ? session.peer.metadata.name : 'Not connected'
-  $('address').textContent = connected ? address : 'Connect a wallet to run the tests.'
-  $('methods').textContent = connected ? session.namespaces.eip155.methods.join(' · ') : ''
-
   const select = $('chain')
   const previous = select.value
   const chains = approvedChains()
@@ -64,9 +76,20 @@ function render () {
   if (chains.includes(previous)) select.value = previous
   select.hidden = !connected
 
+  // The account follows the chain: one address on every EVM chain, another
+  // on Solana, another on Tron.
+  address = approvedAccounts().find(([chain]) => chain === activeChain())?.[1]
+  $('address').textContent = connected ? address : 'Connect a wallet to run the tests.'
+  $('methods').textContent = connected ? session.namespaces[activeNamespace()].methods.join(' · ') : ''
+
   for (const test of TESTS) {
     const button = $('run-' + test.id)
-    const blocked = !connected ? 'Connect first' : test.sepoliaOnly && activeChain() !== SEPOLIA ? 'Sepolia only' : ''
+    const namespace = test.namespace ?? 'eip155'
+    const blocked = !connected
+      ? 'Connect first'
+      : namespace !== activeNamespace()
+          ? `Choose ${namespace === 'eip155' ? 'an EVM' : namespace === 'solana' ? 'the Solana' : 'the Tron'} chain`
+          : test.sepoliaOnly && activeChain() !== SEPOLIA ? 'Sepolia only' : ''
     button.disabled = !!blocked
     button.title = blocked
   }
@@ -74,7 +97,6 @@ function render () {
 
 function setSession (s) {
   session = s
-  address = s ? s.namespaces.eip155.accounts[0].split(':')[2] : undefined
   if (s) $('pairing').hidden = true
   render()
 }
@@ -82,9 +104,7 @@ function setSession (s) {
 async function connect () {
   try {
     const { uri, approval } = await client.connect({
-      optionalNamespaces: {
-        eip155: { chains: Object.keys(CHAINS), methods: METHODS, events: ['chainChanged', 'accountsChanged'] }
-      }
+      optionalNamespaces: NAMESPACES
     })
     $('uri').value = uri
     $('pairing').hidden = false
@@ -153,6 +173,80 @@ async function sendAndCheck (tx, check) {
   if (!op) throw new Error(`no user operation from ${address} in ${hash}`)
   if (!op.args.success) throw new Error(`the account's call reverted inside ${hash}`)
   return (await check?.(receipt)) ?? `user operation succeeded in block ${receipt.blockNumber}, bundled by ${receipt.from}`
+}
+
+// ── Solana and Tron ───────────────────────────────────────────────────────
+// Nothing here is sent on chain: the page only checks what the wallet signed.
+
+const BASE58 = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz'
+
+function base58 (bytes) {
+  let value = bytes.reduce((n, byte) => (n << 8n) | BigInt(byte), 0n)
+  let text = ''
+  for (; value > 0n; value /= 58n) text = BASE58[Number(value % 58n)] + text
+  for (let i = 0; i < bytes.length && bytes[i] === 0; i++) text = '1' + text
+  return text
+}
+
+function unbase58 (text) {
+  let value = 0n
+  for (const char of text) value = value * 58n + BigInt(BASE58.indexOf(char))
+  const bytes = []
+  for (; value > 0n; value >>= 8n) bytes.unshift(Number(value & 0xffn))
+  for (let i = 0; i < text.length && text[i] === '1'; i++) bytes.unshift(0)
+  return Uint8Array.from(bytes)
+}
+
+const base64 = (bytes) => btoa(String.fromCharCode(...bytes))
+const unbase64 = (text) => Uint8Array.from(atob(text), (char) => char.charCodeAt(0))
+
+async function verifyEd25519 (publicKey, signature, message) {
+  const key = await crypto.subtle.importKey('raw', publicKey, 'Ed25519', false, ['verify'])
+  return crypto.subtle.verify('Ed25519', key, signature, message)
+}
+
+/**
+ * A legacy Solana transaction that moves 1 lamport from the session account
+ * to itself, with `feePayer` first among the accounts. Unsigned, and with an
+ * all-zero blockhash: it could not be sent even by mistake.
+ */
+function solanaTransfer (feePayer) {
+  const user = unbase58(address)
+  const keys = feePayer === address ? [user] : [unbase58(feePayer), user]
+  const source = keys.length - 1
+  const message = [
+    keys.length, 0, 1, // signers, read-only signers, read-only non-signers (the System program)
+    keys.length + 1, ...keys.flatMap((key) => [...key]), ...new Uint8Array(32), // account keys
+    ...new Uint8Array(32), // recent blockhash
+    1, keys.length, 2, source, source, 12, 2, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0 // System transfer, 1 lamport
+  ]
+  return Uint8Array.from([keys.length, ...new Uint8Array(64 * keys.length), ...message])
+}
+
+/** The Tron address (base58) of the key that signed `digest` (0x hex). */
+async function tronSigner (digest, signature) {
+  const evm = await recoverAddress({ hash: digest, signature: signature.startsWith('0x') ? signature : `0x${signature}` })
+  const payload = hexToBytes(`0x41${evm.slice(2)}`)
+  const checksum = hexToBytes(sha256(sha256(payload))).slice(0, 4)
+  return base58(Uint8Array.from([...payload, ...checksum]))
+}
+
+/** An unsigned `approve(0x…dead, 0)` on Tron USDT from the session account, built by TronGrid. */
+async function tronApproval () {
+  const res = await fetch('https://api.trongrid.io/wallet/triggersmartcontract', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      owner_address: bytesToHex(unbase58(address).slice(0, 21)).slice(2),
+      contract_address: '41a614f803b6fd780986a42c78ec9c7f77e6ded13c',
+      function_selector: 'approve(address,uint256)',
+      parameter: word(SPENDER) + word(0),
+      fee_limit: 15_000_000
+    })
+  })
+  const { transaction } = await res.json()
+  if (!transaction?.txID) throw new Error('TronGrid did not build the transaction')
+  return transaction
 }
 
 // ── Tests ─────────────────────────────────────────────────────────────────
@@ -252,6 +346,73 @@ const TESTS = [
     run: () => refused(request('eth_sendTransaction', [{ from: address, data: '0x6080604052' }]), /deployment/i)
   },
   {
+    group: 'Solana',
+    id: 'sol-message',
+    namespace: 'solana',
+    title: 'Sign a text message',
+    expect: 'Tap Sign. The signature must verify against your Solana address.',
+    run: async () => {
+      const message = stringToBytes(`WDK test ${Date.now()}`)
+      const { signature } = await request('solana_signMessage', { message: base58(message), pubkey: address })
+      if (!(await verifyEd25519(unbase58(address), unbase58(signature), message))) throw new Error('signature does not verify')
+      return 'signature valid'
+    }
+  },
+  {
+    group: 'Solana',
+    id: 'sol-tx',
+    namespace: 'solana',
+    title: 'Sign a transaction (not sent)',
+    expect: 'Shows a Solana transaction calling the System program (1111…1111). Tap Sign.',
+    run: async () => {
+      const tx = solanaTransfer(address)
+      const result = await request('solana_signTransaction', { transaction: base64(tx) })
+      const signed = unbase64(result.transaction)
+      if (base64(signed.slice(65)) !== base64(tx.slice(65))) throw new Error('the wallet changed the transaction')
+      if (base58(signed.slice(1, 65)) !== result.signature) throw new Error('the signature is not in the transaction')
+      if (!(await verifyEd25519(unbase58(address), signed.slice(1, 65), signed.slice(65)))) throw new Error('signature does not verify')
+      return 'transaction unchanged, signature valid'
+    }
+  },
+  {
+    group: 'Solana',
+    id: 'sol-sponsored',
+    namespace: 'solana',
+    title: 'A transaction someone else pays for',
+    expect: 'The wallet says another account pays the fee and that it cannot sign that kind yet. Tap Reject.',
+    run: () => refused(request('solana_signTransaction', { transaction: base64(solanaTransfer('11111111111111111111111111111112')) }), /pays the fee/i)
+  },
+  {
+    group: 'Tron',
+    id: 'tron-message',
+    namespace: 'tron',
+    title: 'Sign a text message',
+    expect: 'Tap Sign. The signature must recover to your Tron address.',
+    run: async () => {
+      const message = `WDK test ${Date.now()}`
+      const { signature } = await request('tron_signMessage', { address, message })
+      const digest = keccak256(stringToBytes(`\x19TRON Signed Message:\n${message.length}${message}`))
+      const signer = await tronSigner(digest, signature)
+      if (signer !== address) throw new Error(`signature recovers to ${signer}`)
+      return 'signature valid'
+    }
+  },
+  {
+    group: 'Tron',
+    id: 'tron-tx',
+    namespace: 'tron',
+    title: 'Sign a transaction (not sent)',
+    expect: 'Shows a Tron transaction of type TriggerSmartContract (an approval of 0 USDT). Tap Sign.',
+    run: async () => {
+      const tx = await tronApproval()
+      const signed = await request('tron_signTransaction', { address, transaction: tx })
+      if (signed.txID !== tx.txID || signed.raw_data_hex !== tx.raw_data_hex) throw new Error('the wallet changed the transaction')
+      const signer = await tronSigner(`0x${tx.txID}`, signed.signature[0])
+      if (signer !== address) throw new Error(`signature recovers to ${signer}`)
+      return 'transaction unchanged, signature valid'
+    }
+  },
+  {
     group: 'Should be refused or flagged',
     id: 'failing',
     sepoliaOnly: true,
@@ -296,6 +457,7 @@ const running = new Set()
 async function runTest (test) {
   if (running.has(test.id)) return
   running.add(test.id)
+  $('chain').disabled = true // the tests read the selected chain's account when the wallet answers
   const status = $('status-' + test.id)
   status.className = 'status waiting'
   status.textContent = 'Waiting for the wallet…'
@@ -311,6 +473,7 @@ async function runTest (test) {
     log(`${test.title}: fail. ${errorText(e)}`, 'bad')
   } finally {
     running.delete(test.id)
+    $('chain').disabled = running.size > 0
   }
 }
 

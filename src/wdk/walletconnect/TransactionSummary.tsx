@@ -20,7 +20,7 @@ function tokenAmount(token: string, network: string, amount: bigint): string {
     : `${amount.toString()} base units of token ${token}`;
 }
 
-function Row({ label, children }: { label: string; children: React.ReactNode }) {
+export function Row({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <View style={{ marginTop: 10 }}>
       <Text variant="small" color="textSecondary">{label}</Text>

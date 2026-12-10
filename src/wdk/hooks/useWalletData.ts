@@ -28,8 +28,8 @@ import type { Account, TokenBalance, ChainId, Transaction } from '@/domain/model
 // see that file's header comment. The two extra entries this map used to
 // carry ('sepolia', 'tron') didn't correspond to any real internal
 // network key this app actually uses (our key is always 'ethereum', never
-// literally 'sepolia'; Tron isn't compiled into the worklet at all) —
-// they weren't reachable, so they weren't carried forward.
+// literally 'sepolia'; Tron had no network entry then) — they weren't
+// reachable, so they weren't carried forward.
 //
 // This used to switch on `network` and fall back to 'bitcoin' for any
 // value it didn't explicitly list — a real bug: an asset on a network

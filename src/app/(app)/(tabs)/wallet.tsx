@@ -191,9 +191,7 @@ export default function WalletHome() {
 }
 
 /** Chain name for the row subtitle (e.g. "Ethereum", "Arbitrum", "Polygon",
- * "Sepolia") — matches the prototype's per-row subtitle pattern. Tron/
- * GasFree's "· gasless" label removed along with the Tron integration
- * itself (on hold — see wdk/config.ts). */
+ * "Sepolia") — matches the prototype's per-row subtitle pattern. */
 function tokenSubtitle(_assetId: string, chain: string): string {
   return networkDisplayName(chain);
 }
