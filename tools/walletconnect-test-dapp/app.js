@@ -363,7 +363,7 @@ const TESTS = [
     id: 'sol-tx',
     namespace: 'solana',
     title: 'Sign a transaction (not sent)',
-    expect: 'Shows a Solana transaction, fee paid by your address, calling the System program (1111…1111). Tap Sign.',
+    expect: 'Shows a Solana transaction calling the System program (1111…1111). Tap Sign.',
     run: async () => {
       const tx = solanaTransfer(address)
       const result = await request('solana_signTransaction', { transaction: base64(tx) })

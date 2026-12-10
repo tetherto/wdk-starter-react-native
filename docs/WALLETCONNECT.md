@@ -121,8 +121,8 @@ What follows from signing unchanged:
   (`@tetherto/wdk-wallet-solana` refuses to sign those).
 - **Tron:** the transaction must be built with hex addresses (TronWeb's
   default), and must be the account's own.
-- **The request screen shows little.** Solana: who pays the fee and which
-  programs are called. Tron: the contract type and its parameters. The app
+- **The request screen shows little.** Solana: which programs are
+  called. Tron: the contract type, its fee limit and its parameters. The app
   has no Solana or Tron library outside the worklet to decode more.
 
 ### Things worth knowing before changing it
