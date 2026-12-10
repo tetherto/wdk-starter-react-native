@@ -1,17 +1,5 @@
 import { base58Encode, base64Decode, base64Encode, bytesFromJson, sameBytes } from './encoding';
 
-/**
- * Reads the parts of a serialized Solana transaction the wallet needs: who
- * signs it, who pays for it and which programs it calls. Legacy and
- * versioned (v0) transactions share this layout:
- *
- *   signatures:  count, then 64 bytes each
- *   message:     [version byte, v0 only] header (3 bytes), account keys,
- *                recent blockhash (32 bytes), instructions, [lookups, v0 only]
- *
- * The first `signers` account keys are the required signers, in the same
- * order as the signatures; the first of them pays the fee.
- */
 export interface SolanaTransactionInfo {
   /** The whole transaction, as received. */
   bytes: Uint8Array;
@@ -25,10 +13,23 @@ export interface SolanaTransactionInfo {
   programs: string[];
 }
 
-const SIGNATURE_LENGTH = 64;
+export const SIGNATURE_LENGTH = 64;
 const KEY_LENGTH = 32;
 
-/** Null if `base64` is not a well-formed serialized transaction. */
+/**
+ * Reads the parts of a serialized Solana transaction the wallet needs: who
+ * signs it, who pays for it and which programs it calls. Legacy and
+ * versioned (v0) transactions share this layout:
+ *
+ *   signatures:  count, then 64 bytes each
+ *   message:     [version byte, v0 only] header (3 bytes), account keys,
+ *                recent blockhash (32 bytes), instructions, [lookups, v0 only]
+ *
+ * The first account keys are the required signers, in the same order as the
+ * signatures; the first of them pays the fee.
+ *
+ * Null if `base64` is not a well-formed serialized transaction.
+ */
 export function readSolanaTransaction(base64: string): SolanaTransactionInfo | null {
   const bytes = base64Decode(base64);
   if (!bytes) return null;
@@ -100,7 +101,8 @@ export function readSolanaTransaction(base64: string): SolanaTransactionInfo | n
 /**
  * Turns what the account's `signTransaction` returned into the answer a
  * dApp expects: the account's signature, and the dApp's own transaction
- * with that signature in its slot.
+ * with that signature in the first slot (the account is the fee payer, see
+ * parseSolanaTransaction).
  *
  * `signed` is the worklet's result after its trip through JSON. The
  * signature is copied into the bytes the dApp sent instead of re-encoding
@@ -116,14 +118,13 @@ export function signedSolanaTransaction(
   const result = signed as { messageBytes?: unknown; signatures?: Record<string, unknown> } | null;
   const message = bytesFromJson(result?.messageBytes);
   const signature = bytesFromJson(result?.signatures?.[address]);
-  const slot = tx.signers.indexOf(address);
-  if (!message || !signature || signature.length !== SIGNATURE_LENGTH || slot < 0) {
+  if (!message || !signature || signature.length !== SIGNATURE_LENGTH) {
     throw new Error('The transaction could not be signed.');
   }
   if (!sameBytes(message, tx.bytes.subarray(tx.messageAt))) {
     throw new Error('The signed transaction is not the one the app asked for, so it was not returned.');
   }
   const bytes = Uint8Array.from(tx.bytes);
-  bytes.set(signature, tx.signaturesAt + slot * SIGNATURE_LENGTH);
+  bytes.set(signature, tx.signaturesAt);
   return { signature: base58Encode(signature), transaction: base64Encode(bytes) };
 }

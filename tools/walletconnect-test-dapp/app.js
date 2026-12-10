@@ -1,12 +1,12 @@
 // WDK WalletConnect test dApp. Bundled and served by serve.mjs; see
 // docs/WALLETCONNECT.md ("Testing with the test dApp").
 import { SignClient } from '@walletconnect/sign-client'
-import { createPublicClient, http, toHex, verifyMessage, verifyTypedData, parseEventLogs, erc20Abi, maxUint256, keccak256, sha256, recoverAddress, stringToBytes, concat, hexToBytes, bytesToHex } from 'viem'
+import { createPublicClient, http, toHex, verifyMessage, verifyTypedData, parseEventLogs, erc20Abi, maxUint256, keccak256, sha256, recoverAddress, stringToBytes, hexToBytes, bytesToHex } from 'viem'
 import { entryPoint08Abi } from 'viem/account-abstraction'
 import { sepolia } from 'viem/chains'
 
 /* global WC_PROJECT_ID */
-// Every chain the wallet can offer. Transactions are only tested on Sepolia.
+// Every chain the wallet can offer. Transactions are only sent on Sepolia.
 const SOLANA = 'solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp'
 const TRON = 'tron:0x2b6653dc'
 const CHAINS = { 'eip155:11155111': 'Sepolia', 'eip155:42161': 'Arbitrum', 'eip155:137': 'Polygon', [SOLANA]: 'Solana', [TRON]: 'Tron' }
@@ -16,7 +16,6 @@ const sepoliaClient = createPublicClient({ chain: sepolia, transport: http('http
 const TEST_USDT = '0xd077A400968890Eacc75cdc901F0356c943e4fDb'
 const SPENDER = '0x000000000000000000000000000000000000dEaD'
 const METHODS = ['personal_sign', 'eth_signTypedData_v4', 'eth_sendTransaction']
-// Asked for as optional namespaces, each on its own chain.
 const NAMESPACES = {
   eip155: { chains: Object.keys(CHAINS).filter((id) => id.startsWith('eip155:')), methods: METHODS, events: ['chainChanged', 'accountsChanged'] },
   solana: { chains: [SOLANA], methods: ['solana_signMessage', 'solana_signTransaction'], events: [] },
@@ -81,7 +80,7 @@ function render () {
   // on Solana, another on Tron.
   address = approvedAccounts().find(([chain]) => chain === activeChain())?.[1]
   $('address').textContent = connected ? address : 'Connect a wallet to run the tests.'
-  $('methods').textContent = connected ? (session.namespaces[activeNamespace()]?.methods ?? []).join(' · ') : ''
+  $('methods').textContent = connected ? session.namespaces[activeNamespace()].methods.join(' · ') : ''
 
   for (const test of TESTS) {
     const button = $('run-' + test.id)
@@ -200,7 +199,6 @@ function unbase58 (text) {
 
 const base64 = (bytes) => btoa(String.fromCharCode(...bytes))
 const unbase64 = (text) => Uint8Array.from(atob(text), (char) => char.charCodeAt(0))
-const sameBytes = (a, b) => a.length === b.length && a.every((byte, i) => byte === b[i])
 
 async function verifyEd25519 (publicKey, signature, message) {
   const key = await crypto.subtle.importKey('raw', publicKey, 'Ed25519', false, ['verify'])
@@ -214,8 +212,7 @@ async function verifyEd25519 (publicKey, signature, message) {
  */
 function solanaTransfer (feePayer) {
   const user = unbase58(address)
-  const payer = unbase58(feePayer)
-  const keys = feePayer === address ? [user] : [payer, user]
+  const keys = feePayer === address ? [user] : [unbase58(feePayer), user]
   const source = keys.length - 1
   const message = [
     keys.length, 0, 1, // signers, read-only signers, read-only non-signers (the System program)
@@ -228,10 +225,7 @@ function solanaTransfer (feePayer) {
 
 /** The Tron address (base58) of the key that signed `digest` (0x hex). */
 async function tronSigner (digest, signature) {
-  const bytes = hexToBytes(signature.startsWith('0x') ? signature : `0x${signature}`)
-  // The recovery byte is 0/1 on a transaction and 27/28 on a message.
-  if (bytes[64] < 27) bytes[64] += 27
-  const evm = await recoverAddress({ hash: digest, signature: bytesToHex(bytes) })
+  const evm = await recoverAddress({ hash: digest, signature: signature.startsWith('0x') ? signature : `0x${signature}` })
   const payload = hexToBytes(`0x41${evm.slice(2)}`)
   const checksum = hexToBytes(sha256(sha256(payload))).slice(0, 4)
   return base58(Uint8Array.from([...payload, ...checksum]))
@@ -247,8 +241,7 @@ async function tronApproval () {
       contract_address: '41a614f803b6fd780986a42c78ec9c7f77e6ded13c',
       function_selector: 'approve(address,uint256)',
       parameter: word(SPENDER) + word(0),
-      fee_limit: 15_000_000,
-      call_value: 0
+      fee_limit: 15_000_000
     })
   })
   const { transaction } = await res.json()
@@ -375,7 +368,7 @@ const TESTS = [
       const tx = solanaTransfer(address)
       const result = await request('solana_signTransaction', { transaction: base64(tx) })
       const signed = unbase64(result.transaction)
-      if (!sameBytes(signed.slice(65), tx.slice(65))) throw new Error('the wallet changed the transaction')
+      if (base64(signed.slice(65)) !== base64(tx.slice(65))) throw new Error('the wallet changed the transaction')
       if (base58(signed.slice(1, 65)) !== result.signature) throw new Error('the signature is not in the transaction')
       if (!(await verifyEd25519(unbase58(address), signed.slice(1, 65), signed.slice(65)))) throw new Error('signature does not verify')
       return 'transaction unchanged, signature valid'
@@ -396,9 +389,9 @@ const TESTS = [
     title: 'Sign a text message',
     expect: 'Tap Sign. The signature must recover to your Tron address.',
     run: async () => {
-      const message = stringToBytes(`WDK test ${Date.now()}`)
-      const { signature } = await request('tron_signMessage', { address, message: new TextDecoder().decode(message) })
-      const digest = keccak256(concat([stringToBytes(`\x19TRON Signed Message:\n${message.length}`), message]))
+      const message = `WDK test ${Date.now()}`
+      const { signature } = await request('tron_signMessage', { address, message })
+      const digest = keccak256(stringToBytes(`\x19TRON Signed Message:\n${message.length}${message}`))
       const signer = await tronSigner(digest, signature)
       if (signer !== address) throw new Error(`signature recovers to ${signer}`)
       return 'signature valid'
@@ -464,6 +457,7 @@ const running = new Set()
 async function runTest (test) {
   if (running.has(test.id)) return
   running.add(test.id)
+  $('chain').disabled = true // the tests read the selected chain's account when the wallet answers
   const status = $('status-' + test.id)
   status.className = 'status waiting'
   status.textContent = 'Waiting for the wallet…'
@@ -479,6 +473,7 @@ async function runTest (test) {
     log(`${test.title}: fail. ${errorText(e)}`, 'bad')
   } finally {
     running.delete(test.id)
+    $('chain').disabled = running.size > 0
   }
 }
 

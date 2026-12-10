@@ -1,6 +1,6 @@
 import { sessionAccount } from './chains';
 import { base58Decode, base58Encode, hexDecode, utf8Decode } from './encoding';
-import { readSolanaTransaction, type SolanaTransactionInfo } from './solanaTransaction';
+import { readSolanaTransaction, SIGNATURE_LENGTH, type SolanaTransactionInfo } from './solanaTransaction';
 import type { SessionRequest } from './types';
 
 /**
@@ -107,7 +107,10 @@ function parseSolanaTransaction(params: unknown, request: SessionRequest): Parse
       reason: 'Another account pays the fee of this transaction. This wallet cannot sign that kind yet.',
     };
   }
-  const unsigned = (i: number) => tx.bytes.subarray(tx.signaturesAt + i * 64, tx.signaturesAt + (i + 1) * 64).every((b) => b === 0);
+  const unsigned = (i: number) => {
+    const at = tx.signaturesAt + i * SIGNATURE_LENGTH;
+    return tx.bytes.subarray(at, at + SIGNATURE_LENGTH).every((b) => b === 0);
+  };
   if (tx.signers.some((_, i) => i > 0 && unsigned(i))) {
     return {
       kind: 'unsupported',

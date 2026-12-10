@@ -2,7 +2,7 @@ import { NETWORKS, type NetworkDefinition, type NetworkId } from '../networks';
 import type { SupportedNamespace } from './types';
 
 /** The WalletConnect namespaces this wallet answers on. */
-export type Namespace = 'eip155' | 'solana' | 'tron';
+type Namespace = 'eip155' | 'solana' | 'tron';
 
 /** The methods this wallet answers. Anything else is rejected. */
 const METHODS: Record<Namespace, string[]> = {

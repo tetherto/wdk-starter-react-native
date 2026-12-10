@@ -359,9 +359,8 @@ const BY_KEY: Record<string, NetworkDefinition> = Object.fromEntries(
   NETWORKS.map((n) => [n.network, n]),
 );
 
-/** The literal union of every configured network key — 'bitcoin' |
- * 'ethereum' | 'arbitrum' | 'polygon' today — derived from NETWORKS rather
- * than hand-copied. Adding or removing a NETWORKS entry updates this
+/** The literal union of every configured network key, derived from
+ * NETWORKS rather than hand-copied. Adding or removing a NETWORKS entry updates this
  * automatically; nothing here needs editing when that list changes. */
 export type NetworkId = (typeof NETWORKS)[number]['network'];
 
@@ -484,9 +483,9 @@ function buildBitcoinConfig(
 }
 
 /**
- * Solana and Tron take the same shape: one node URL. Signing for a dApp
- * makes no network call, but the account refuses to sign without a provider,
- * so each falls back to its chain's public mainnet endpoint.
+ * Signing for a dApp makes no network call, but the Solana and Tron accounts
+ * refuse to sign without a provider, so each falls back to its chain's
+ * public mainnet endpoint.
  */
 const DEFAULT_PROVIDERS = {
   solana: 'https://api.mainnet-beta.solana.com',

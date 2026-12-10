@@ -124,9 +124,6 @@ What follows from signing unchanged:
 - **The request screen shows little.** Solana: who pays the fee and which
   programs are called. Tron: the contract type and its parameters. The app
   has no Solana or Tron library outside the worklet to decode more.
-- **Solana and Tron do not appear in the Wallet tab.** They are registered
-  in `src/wdk/networks.ts` with no asset. Both are mainnet; to use devnet or
-  Nile, change the provider and the `caip2` value there.
 
 ### Things worth knowing before changing it
 
@@ -155,7 +152,6 @@ npm run test-dapp     # builds the page and serves it on http://localhost:8765
 
 It uses the same `EXPO_PUBLIC_WALLETCONNECT_PROJECT_ID` as the wallet, read
 from `.env`. Press Connect, paste the link in the wallet, then run each test
-and follow what it says to do in the wallet. The chain selector next to
-Disconnect chooses which chain the tests use: EVM tests need an EVM chain,
-Solana and Tron tests their own. Transactions are sent on Sepolia only;
-Solana and Tron transactions are signed and checked, never sent.
+and follow what it says to do in the wallet. Transactions are sent on
+Sepolia only; Solana and Tron transactions are signed and checked, never
+sent.

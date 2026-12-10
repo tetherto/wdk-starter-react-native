@@ -232,7 +232,7 @@ function Signer({
         <DappSummary peer={request.peer} verify={request.verify} />
         {parsed.kind === 'transaction' ? (
           <TransactionSummary tx={parsed.tx} network={network} />
-        ) : parsed.kind === 'solanaTransaction' || parsed.kind === 'tronTransaction' ? (
+        ) : signsTransaction ? (
           <SignTransactionSummary parsed={parsed} />
         ) : (
           <>

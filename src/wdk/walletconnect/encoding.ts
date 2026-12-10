@@ -87,7 +87,7 @@ export function utf8Decode(bytes: Uint8Array): string | null {
 export function bytesFromJson(value: unknown): Uint8Array | null {
   if (!value || typeof value !== 'object') return null;
   const data = (value as { data?: unknown }).data;
-  const list = Array.isArray(value) ? value : Array.isArray(data) ? data : Object.values(value);
+  const list = Array.isArray(data) ? data : Object.values(value);
   if (!list.every((byte) => Number.isInteger(byte) && byte >= 0 && byte <= 255)) return null;
   return Uint8Array.from(list as number[]);
 }

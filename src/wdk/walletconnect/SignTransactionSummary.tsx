@@ -1,18 +1,9 @@
 import React from 'react';
-import { View } from 'react-native';
 import { Card, Text } from '@/components';
 import type { ParsedRequest } from './requests';
+import { Row } from './TransactionSummary';
 
 type SignTransactionRequest = Extract<ParsedRequest, { kind: 'solanaTransaction' | 'tronTransaction' }>;
-
-function Row({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <View style={{ marginTop: 10 }}>
-      <Text variant="small" color="textSecondary">{label}</Text>
-      {children}
-    </View>
-  );
-}
 
 /**
  * A Solana or Tron transaction the dApp wants signed, as far as the wallet
@@ -21,13 +12,10 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
  */
 export function SignTransactionSummary({ parsed }: { parsed: SignTransactionRequest }) {
   if (parsed.kind === 'solanaTransaction') {
-    const { programs, signers } = parsed.tx;
+    const { programs } = parsed.tx;
     return (
       <Card style={{ marginTop: 18 }}>
         <Text variant="tokenName">Solana transaction</Text>
-        <Row label="Fee paid by">
-          <Text variant="mono" mono numberOfLines={1} ellipsizeMode="middle">{signers[0]}</Text>
-        </Row>
         <Row label="Programs called">
           {programs.length > 0 ? (
             programs.map((program) => (
