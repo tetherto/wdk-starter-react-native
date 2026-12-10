@@ -1,6 +1,8 @@
 import type { WdkConfigs } from '@tetherto/wdk-react-native-core';
 import type { BtcWalletConfig } from '@tetherto/wdk-wallet-btc';
 import type { Evm7702GaslessWalletConfig } from '@tetherto/wdk-wallet-evm-7702-gasless';
+import type { SolanaWalletConfig } from '@tetherto/wdk-wallet-solana';
+import type { TronWalletConfig } from '@tetherto/wdk-wallet-tron';
 import { AppAsset, type AppAssetConfig } from './AppAsset';
 import type { AssetIconSource } from '@/theme/assetIcons';
 import { WALLETCONNECT_MODULE, walletConnectModuleConfig } from './walletconnect/moduleConfig';
@@ -63,7 +65,7 @@ import { WALLETCONNECT_MODULE, walletConnectModuleConfig } from './walletconnect
  * every call against it will fail.
  */
 
-export type NetworkKind = 'bitcoin' | 'evm';
+export type NetworkKind = 'bitcoin' | 'evm' | 'solana' | 'tron';
 
 export interface NetworkAssetDefinition {
   id: string;
@@ -82,8 +84,17 @@ export interface NetworkDefinition {
   kind: NetworkKind;
 
   // ── Runtime connection (literal env reads — see RULE 1 above) ────────
-  /** Bitcoin-style networks only: the Blockbook HTTP endpoint. */
+  /**
+   * Bitcoin: the Blockbook HTTP endpoint. Solana: the RPC URL. Tron: the
+   * full node URL.
+   */
   provider?: string;
+  /**
+   * Solana and Tron only: the CAIP-2 ID of the chain the provider above
+   * points at. Used to match WalletConnect requests to this network, so it
+   * must be changed together with the provider.
+   */
+  caip2?: string;
   /**
    * Bitcoin-style networks only: which chain the BTC wallet derives
    * ADDRESSES for. This is deliberately separate from `network` above and
@@ -124,7 +135,8 @@ export interface NetworkDefinition {
    */
   networkLabel?: string;
   color: string;
-  icon: AssetIconSource;
+  /** Only shown next to an asset, so a network without assets needs none. */
+  icon?: AssetIconSource;
 
   // ── Links and external naming ────────────────────────────────────────
   explorerName: string;
@@ -147,8 +159,9 @@ export interface NetworkDefinition {
  * real Pimlico gas-sponsorship costs apply there. Only Ethereum (Sepolia)
  * and Bitcoin (Testnet3) are safe to experiment with freely as configured.
  *
- * Tron is intentionally absent: gasfree.io is mid-migration to a new
- * testnet API version, so it's on hold rather than half-supported.
+ * Solana and Tron (last two entries) list no assets: they are there for
+ * dApp connections (docs/WALLETCONNECT.md), so the Wallet tab does not show
+ * them. They point at REAL MAINNET too.
  */
 export const NETWORKS = [
   {
@@ -301,6 +314,34 @@ export const NETWORKS = [
       },
     ],
   },
+
+  {
+    network: 'solana' as const,
+    kind: 'solana',
+    provider: process.env.EXPO_PUBLIC_SOLANA_PROVIDER,
+    // Mainnet. Devnet is solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1.
+    caip2: 'solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp',
+    displayNameBase: 'Solana',
+    color: '#9945FF',
+    explorerName: 'Solscan',
+    explorerUrl: (h) => `https://solscan.io/tx/${h}`,
+    indexerBlockchain: null,
+    assets: [],
+  },
+
+  {
+    network: 'tron' as const,
+    kind: 'tron',
+    provider: process.env.EXPO_PUBLIC_TRON_PROVIDER,
+    // Mainnet. Nile testnet is tron:0xcd8690dc.
+    caip2: 'tron:0x2b6653dc',
+    displayNameBase: 'Tron',
+    color: '#EB0029',
+    explorerName: 'Tronscan',
+    explorerUrl: (h) => `https://tronscan.org/#/transaction/${h}`,
+    indexerBlockchain: null,
+    assets: [],
+  },
   // `satisfies` (not a `: NetworkDefinition[]` annotation) is what keeps
   // each entry's `as const` network literal intact — an explicit array
   // type annotation here would force every element back to the wide
@@ -324,9 +365,9 @@ const BY_KEY: Record<string, NetworkDefinition> = Object.fromEntries(
  * automatically; nothing here needs editing when that list changes. */
 export type NetworkId = (typeof NETWORKS)[number]['network'];
 
-/** Every network key the app supports, in the order defined above. Network
+/** Every network that holds an asset, in the order defined above. Network
  * pickers and filter lists derive from this rather than hardcoding keys. */
-export const ALL_NETWORKS: NetworkId[] = NETWORKS.map((n) => n.network);
+export const ALL_NETWORKS: NetworkId[] = NETWORKS.filter((n) => n.assets.length > 0).map((n) => n.network);
 
 /** Kept as a record for call sites that want a whole definition. */
 export const CHAINS = BY_KEY;
@@ -442,22 +483,37 @@ function buildBitcoinConfig(
   };
 }
 
-export const wdkConfigs: WdkConfigs<BtcWalletConfig | Evm7702GaslessWalletConfig> = {
+/**
+ * Solana and Tron take the same shape: one node URL. Signing for a dApp
+ * makes no network call, but the account refuses to sign without a provider,
+ * so each falls back to its chain's public mainnet endpoint.
+ */
+const DEFAULT_PROVIDERS = {
+  solana: 'https://api.mainnet-beta.solana.com',
+  tron: 'https://api.trongrid.io',
+};
+
+type AnyWalletConfig = BtcWalletConfig | Evm7702GaslessWalletConfig | SolanaWalletConfig | TronWalletConfig;
+
+function buildConfig(n: NetworkDefinition): AnyWalletConfig {
+  switch (n.kind) {
+    case 'evm':
+      return buildEvmConfig(n.network, n.evm!);
+    case 'bitcoin':
+      return buildBitcoinConfig(n.btcNetwork, n.provider);
+    case 'solana':
+    case 'tron':
+      return { provider: n.provider || DEFAULT_PROVIDERS[n.kind] };
+  }
+}
+
+export const wdkConfigs: WdkConfigs<AnyWalletConfig> = {
   networks: Object.fromEntries(
-    NETWORKS.map((n) => [
-      n.network,
-      {
-        blockchain: n.network,
-        config:
-          n.kind === 'evm'
-            ? buildEvmConfig(n.network, n.evm!)
-            : buildBitcoinConfig(n.btcNetwork, n.provider),
-      },
-    ]),
+    NETWORKS.map((n) => [n.network, { blockchain: n.network, config: buildConfig(n) }]),
   ),
   // Worklet modules (see wdk.config.js). Left out entirely when unconfigured,
   // so the module is simply never constructed.
   ...(walletConnectModuleConfig ? { modules: { [WALLETCONNECT_MODULE]: walletConnectModuleConfig } } : {}),
-} as WdkConfigs<BtcWalletConfig | Evm7702GaslessWalletConfig>;
+} as WdkConfigs<AnyWalletConfig>;
 
 export default wdkConfigs;

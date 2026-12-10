@@ -1,14 +1,15 @@
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useModule } from '@tetherto/wdk-react-native-core';
+import { useAddresses, useModule } from '@tetherto/wdk-react-native-core';
 import { Button, Card, Screen, ScreenHeader, Text } from '@/components';
+import { useAccounts } from '@/state/accounts';
 import { useToast } from '@/state/toast';
 import { useWalletConnect } from '@/state/walletConnect';
-import { useWdkAccount, useWdkAddressForNetwork } from '@/wdk/hooks/useWalletData';
-import { networkDisplayName } from '@/wdk/networks';
+import { useWdkAccount } from '@/wdk/hooks/useWalletData';
+import { networkDisplayName, type NetworkId } from '@/wdk/networks';
 import { DappSummary } from '@/wdk/walletconnect/DappSummary';
-import { EVM_NETWORKS, supportedNamespacesFor } from '@/wdk/walletconnect/chains';
+import { DAPP_NETWORKS, supportedNamespacesFor } from '@/wdk/walletconnect/chains';
 import { WALLETCONNECT_MODULE } from '@/wdk/walletconnect/moduleConfig';
 import type { WalletConnectApi } from '@/wdk/walletconnect/types';
 
@@ -24,8 +25,34 @@ export default function Proposal() {
   const proposal = useWalletConnect((s) => s.proposals.find((p) => p.id === proposalId));
 
   const account = useWdkAccount();
-  // Any EVM network works for the lookup: the address is the same on all of them.
-  const { address } = useWdkAddressForNetwork(EVM_NETWORKS[0] ?? '');
+  // The active account's address on every network a dApp can use. A network
+  // whose address fails to load is left out of the connection.
+  const activeIndex = useAccounts((s) => s.activeIndex);
+  const { data, loadAddresses } = useAddresses();
+  const [loaded, setLoaded] = useState(false);
+  useEffect(() => {
+    loadAddresses([activeIndex], DAPP_NETWORKS)
+      .catch(() => {})
+      .finally(() => setLoaded(true));
+  }, [activeIndex, loadAddresses]);
+  const addresses = useMemo(() => {
+    const byNetwork: Partial<Record<NetworkId, string>> = {};
+    for (const network of DAPP_NETWORKS) {
+      const found = data?.find((a) => a.network === network && a.accountIndex === activeIndex);
+      if (found) byNetwork[network] = found.address;
+    }
+    return byNetwork;
+  }, [data, activeIndex]);
+  // EVM networks share one address; Solana and Tron each have their own.
+  const byAddress = useMemo(() => {
+    const networks = new Map<string, NetworkId[]>();
+    for (const network of DAPP_NETWORKS) {
+      const address = addresses[network];
+      if (address) networks.set(address, [...(networks.get(address) ?? []), network]);
+    }
+    return Array.from(networks);
+  }, [addresses]);
+  const ready = loaded && byAddress.length > 0;
   const [busy, setBusy] = useState<'approve' | 'reject' | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -37,8 +64,6 @@ export default function Proposal() {
       </Screen>
     );
   }
-
-  const networks = EVM_NETWORKS.map(networkDisplayName).join(', ');
 
   const finish = (message: string) => {
     useWalletConnect.getState().removeProposal(proposal.id);
@@ -52,7 +77,10 @@ export default function Proposal() {
     try {
       const session = await wc.approveSession({
         id: proposal.id,
-        supportedNamespaces: supportedNamespacesFor(address),
+        supportedNamespaces: supportedNamespacesFor(addresses),
+        // Asks Tron dApps for the current request format. The older one is
+        // accepted too (see parseTronTransaction).
+        ...(addresses.tron ? { sessionProperties: { tron_method_version: 'v1' } } : {}),
       });
       useWalletConnect.setState((s) => ({ sessions: [...s.sessions.filter((x) => x.topic !== session.topic), session] }));
       finish(`Connected to ${proposal.proposer?.name || 'the app'}`);
@@ -80,7 +108,7 @@ export default function Proposal() {
 
       <Text variant="label" style={{ marginTop: 18, marginBottom: 6 }}>It will be able to</Text>
       <Card>
-        <Text variant="body">See your address and ask you to sign messages and send transactions.</Text>
+        <Text variant="body">See your addresses and ask you to sign messages and transactions.</Text>
         <Text variant="small" color="textSecondary" style={{ marginTop: 6 }}>
           It cannot move funds or sign anything without your approval each time.
         </Text>
@@ -89,10 +117,19 @@ export default function Proposal() {
       <Text variant="label" style={{ marginTop: 18, marginBottom: 6 }}>Account</Text>
       <Card>
         <Text variant="tokenName">{account.data?.name ?? 'Account'}</Text>
-        <Text variant="mono" mono numberOfLines={1} ellipsizeMode="middle" style={{ marginTop: 3 }}>
-          {address || 'Loading…'}
-        </Text>
-        <Text variant="small" color="textSecondary" style={{ marginTop: 6 }}>On {networks}</Text>
+        {byAddress.length === 0 && (
+          <Text variant="small" color="textSecondary" style={{ marginTop: 3 }}>
+            {loaded ? 'No address could be loaded.' : 'Loading…'}
+          </Text>
+        )}
+        {byAddress.map(([address, networks]) => (
+          <View key={address} style={{ marginTop: 8 }}>
+            <Text variant="mono" mono numberOfLines={1} ellipsizeMode="middle">{address}</Text>
+            <Text variant="small" color="textSecondary" style={{ marginTop: 2 }}>
+              On {networks.map(networkDisplayName).join(', ')}
+            </Text>
+          </View>
+        ))}
       </Card>
 
       {error && (
@@ -100,7 +137,7 @@ export default function Proposal() {
       )}
 
       <View style={{ flex: 1 }} />
-      <Button label="Connect" onPress={onApprove} loading={busy === 'approve'} disabled={!address || busy === 'reject'} />
+      <Button label="Connect" onPress={onApprove} loading={busy === 'approve'} disabled={!ready || busy === 'reject'} />
       <Button label="Reject" variant="secondary" onPress={onReject} loading={busy === 'reject'} disabled={busy === 'approve'} />
     </Screen>
   );
