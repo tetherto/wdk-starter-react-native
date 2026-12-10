@@ -25,7 +25,7 @@ export interface DappTransaction {
 /** A Tron transaction as TronWeb builds it. It is signed as it is. */
 export interface TronTransaction {
   txID: string;
-  raw_data: { contract?: { type?: string; parameter?: { value?: unknown } }[] };
+  raw_data: { contract?: { type?: string; parameter?: { value?: unknown } }[]; fee_limit?: unknown };
   raw_data_hex: string;
   [field: string]: unknown;
 }
@@ -67,6 +67,8 @@ function parsePersonalSign(params: unknown): ParsedRequest {
   return message === null ? BINARY_MESSAGE : { kind: 'message', address, message };
 }
 
+const MAX_BASE58_MESSAGE = 10_000;
+
 const isRecord = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object';
 
 /** `{ message, pubkey }`, the message being the bytes to sign in base58. */
@@ -74,6 +76,9 @@ function parseSolanaMessage(params: unknown): ParsedRequest {
   if (!isRecord(params) || typeof params.message !== 'string' || typeof params.pubkey !== 'string') {
     return { kind: 'unsupported', reason: 'Malformed solana_signMessage request.' };
   }
+  // Decoding base58 takes time that grows with the square of the length, and
+  // this runs each time the request screen renders.
+  if (params.message.length > MAX_BASE58_MESSAGE) return { kind: 'unsupported', reason: 'The message is too long.' };
   const bytes = base58Decode(params.message);
   if (!bytes) return { kind: 'unsupported', reason: 'The message is not valid base58.' };
   // Same limit as personal_sign: the account signs text.

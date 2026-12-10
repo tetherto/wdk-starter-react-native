@@ -17,25 +17,34 @@ export function SignTransactionSummary({ parsed }: { parsed: SignTransactionRequ
       <Card style={{ marginTop: 18 }}>
         <Text variant="tokenName">Solana transaction</Text>
         <Row label="Programs called">
-          {programs.length > 0 ? (
+          {programs === null ? (
+            <Text variant="small">Not listed in the transaction itself (it uses address lookup tables).</Text>
+          ) : programs.length === 0 ? (
+            <Text variant="small">None</Text>
+          ) : (
             programs.map((program) => (
               <Text key={program} variant="mono" mono numberOfLines={1} ellipsizeMode="middle">{program}</Text>
             ))
-          ) : (
-            <Text variant="small">Not listed in the transaction itself (it uses address lookup tables).</Text>
           )}
         </Row>
       </Card>
     );
   }
 
-  const contract = parsed.tx.raw_data.contract?.[0];
+  const { contract: contracts, fee_limit: feeLimit } = parsed.tx.raw_data;
+  const contract = contracts?.[0];
   return (
     <Card style={{ marginTop: 18 }}>
       <Text variant="tokenName">Tron transaction</Text>
       <Row label="Type">
         <Text variant="body">{contract?.type ?? 'Unknown'}</Text>
       </Row>
+      {typeof feeLimit === 'number' && (
+        // The account pays for the energy the call uses, up to this limit (in sun).
+        <Row label="Maximum fee">
+          <Text variant="body">{feeLimit / 1_000_000} TRX</Text>
+        </Row>
+      )}
       <Row label="Content">
         <Text variant="mono" mono>{JSON.stringify(contract?.parameter?.value ?? parsed.tx.raw_data, null, 2)}</Text>
       </Row>

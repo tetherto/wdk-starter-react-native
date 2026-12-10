@@ -70,8 +70,13 @@ export function hexDecode(hex: string): Uint8Array | null {
   return bytes;
 }
 
-/** Strict UTF-8 decode; null if the bytes aren't valid UTF-8. */
+/**
+ * Strict UTF-8 decode; null if the bytes aren't valid UTF-8, or start with a
+ * byte order mark: decoding drops it, so the text would no longer stand for
+ * the bytes the dApp asked to have signed.
+ */
 export function utf8Decode(bytes: Uint8Array): string | null {
+  if (bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf) return null;
   try {
     return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
   } catch {

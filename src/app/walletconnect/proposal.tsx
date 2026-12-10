@@ -31,9 +31,14 @@ export default function Proposal() {
   const { data, loadAddresses } = useAddresses();
   const [loaded, setLoaded] = useState(false);
   useEffect(() => {
+    let current = true;
+    setLoaded(false);
     loadAddresses([activeIndex], DAPP_NETWORKS)
       .catch(() => {})
-      .finally(() => setLoaded(true));
+      .finally(() => current && setLoaded(true));
+    return () => {
+      current = false;
+    };
   }, [activeIndex, loadAddresses]);
   const addresses = useMemo(() => {
     const byNetwork: Partial<Record<NetworkId, string>> = {};

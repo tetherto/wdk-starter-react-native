@@ -9,8 +9,8 @@ export interface SolanaTransactionInfo {
   messageAt: number;
   /** Required signers, in signature order. The first one pays the fee. */
   signers: string[];
-  /** The programs the instructions call. Empty if any could not be named. */
-  programs: string[];
+  /** The programs the instructions call. Null if any could not be named. */
+  programs: string[] | null;
 }
 
 export const SIGNATURE_LENGTH = 64;
@@ -94,7 +94,7 @@ export function readSolanaTransaction(base64: string): SolanaTransactionInfo | n
     signaturesAt,
     messageAt,
     signers: keys.slice(0, signerCount),
-    programs: allNamed ? Array.from(programs) : [],
+    programs: allNamed ? Array.from(programs) : null,
   };
 }
 
