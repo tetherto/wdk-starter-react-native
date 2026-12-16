@@ -6,8 +6,17 @@ signature and every transaction in the app.
 
 ## Setup
 
-1. Create a free project at <https://dashboard.walletconnect.com> and copy
-   its project ID.
+1. Create a free project at <https://dashboard.walletconnect.com>. When
+   asked what you're building, choose **Wallet**, not App: this starter is
+   the wallet side (WalletKit), and an App project is meant for dApps
+   (AppKit). Copy its project ID. You don't need the dashboard's other
+   products, such as Pay.
+
+   If you later restrict the project under Configurations → App IDs, add
+   this app's Android package and iOS bundle identifier, or the app is
+   refused: `ANDROID_PACKAGE_NAME` and `IOS_BUNDLE_IDENTIFIER` in `.env`,
+   or when those are blank the defaults in `app.json`
+   (`io.tether.wdk.starter.reactnative` on Android).
 2. Set `EXPO_PUBLIC_WALLETCONNECT_PROJECT_ID` in `.env`.
 3. Restart Metro with a clean cache (`npx expo start -c`) so the value is
    inlined.
