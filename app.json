@@ -33,6 +33,7 @@
       },
       "edgeToEdgeEnabled": true,
       "predictiveBackGestureEnabled": false,
+      "blockedPermissions": ["android.permission.RECORD_AUDIO"],
       "package": "io.tether.wdk.starter.reactnative",
       "statusBar": {
         "style": "light",
