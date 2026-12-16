@@ -10,6 +10,7 @@
     "prebuild": "expo prebuild --clean",
     "lint": "expo lint",
     "typecheck": "tsc --noEmit",
+    "test": "node --experimental-strip-types --no-warnings --test 'src/**/*.test.mjs'",
     "postinstall": "wdk-worklet-bundler generate",
     "test-dapp": "node tools/walletconnect-test-dapp/serve.mjs"
   },
