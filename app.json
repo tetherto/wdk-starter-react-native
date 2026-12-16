@@ -83,6 +83,14 @@
           }
         }
       ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "The camera is used to scan QR codes for addresses, payment requests and WalletConnect links.",
+          "microphonePermission": false,
+          "recordAudioAndroid": false
+        }
+      ],
       "./modules/cloud-backup/withModularHeaders.js",
       "./modules/build/withCiBuildHardening.js",
       "expo-secure-store",
