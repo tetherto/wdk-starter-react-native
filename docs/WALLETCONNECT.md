@@ -122,3 +122,20 @@ It uses the same `EXPO_PUBLIC_WALLETCONNECT_PROJECT_ID` as the wallet, read
 from `.env`. Press Connect, paste the link in the wallet, then run each test
 and follow what it says to do in the wallet. Transaction tests run on
 Sepolia only.
+
+The transaction tests need a real bundler key: replace `YOUR_PIMLICO_KEY`
+in `EXPO_PUBLIC_EVM_ETHEREUM_BUNDLER_URL` (and `_PAYMASTER_URL`, if set)
+with a key from <https://dashboard.pimlico.io>, which is free for
+Sepolia, then restart Metro with `-c`. With the placeholder, the signing
+tests pass but every transaction fails, and the error the app logs is
+empty (`{"code":"UNKNOWN","message":""}`), so it doesn't point at the
+key. To check a key directly, from the project root:
+
+```sh
+set -a; . ./.env; set +a
+curl -s -X POST -H 'content-type: application/json' \
+  -d '{"jsonrpc":"2.0","id":1,"method":"eth_supportedEntryPoints","params":[]}' \
+  "$EXPO_PUBLIC_EVM_ETHEREUM_BUNDLER_URL"
+```
+
+A bad key answers `401 Unauthorized`.
