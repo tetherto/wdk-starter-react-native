@@ -10,6 +10,7 @@ import { validateBitcoinAddress, validateEVMAddress } from '@tetherto/wdk-utils'
 import { Button, Screen, ScreenHeader, Text } from '@/components';
 import { useTheme } from '@/theme';
 import { useResponsive } from '@/theme/responsive';
+import { useLockSuppression } from '@/state/lockSuppression';
 import { useScanResult } from '@/state/scanResult';
 import { parseScanPayload, type UnsupportedReason } from '@/wdk/scan/parse';
 import { resolveScan } from '@/wdk/scan/resolve';
@@ -51,6 +52,20 @@ export default function Scan() {
   const { assetId } = useLocalSearchParams<{ assetId?: string }>();
   const isFocused = useIsFocused();
   const [permission, requestPermission] = useCameraPermissions();
+  const { suppress, release } = useLockSuppression();
+
+  // On Android the system permission dialog pauses our Activity, which
+  // AutoLockOnBackground can't tell apart from leaving the app: without
+  // this, allowing the camera locked the wallet. Same handoff as Google
+  // Sign-In in cloud-provider.tsx.
+  const askForCamera = useCallback(async () => {
+    suppress();
+    try {
+      await requestPermission();
+    } finally {
+      release();
+    }
+  }, [requestPermission, suppress, release]);
   const [torch, setTorch] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -121,7 +136,7 @@ export default function Scan() {
           The camera is only used to read QR codes. Nothing is recorded or stored.
         </Text>
         {permission.canAskAgain ? (
-          <Button label="Allow camera" onPress={requestPermission} />
+          <Button label="Allow camera" onPress={askForCamera} />
         ) : (
           <>
             <Text variant="small" color="textSecondary">
