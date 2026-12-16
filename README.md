@@ -58,6 +58,9 @@ markup/CSS:
   quoting) → confirm — **executes a real, live send**, covering both
   native assets and ERC-20 tokens (USDT/USDT0) → success, with a working
   link to a real block explorer for the actual transaction
+- Scan: QR codes for addresses, Bitcoin (BIP 21) and Ethereum (EIP 681)
+  payment requests, including USDT transfer requests, pre-fill the send
+  screen; WalletConnect codes connect the dApp
 - Activity: real transaction history via the WDK Indexer API, with
   chain/token/type filters that only ever show combinations that actually
   exist (no "Bitcoin + ETH" nonsense), grouped by Today/Yesterday/Earlier

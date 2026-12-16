@@ -16,9 +16,10 @@ signature and every transaction in the app.
 
 Open the link icon at the top right of the Wallet tab.
 
-- **Connect:** in the dApp, choose WalletConnect and copy the connection
-  link (`wc:…`). Paste it in the wallet and press Connect. The dApp's
-  connection request opens on its own.
+- **Connect:** in the dApp, choose WalletConnect. Either scan its QR code
+  with the scan button at the top of the Wallet tab (it connects straight
+  away), or copy the connection link (`wc:…`), paste it in the wallet and
+  press Connect. The dApp's connection request opens on its own.
 - **Sign or send:** when a connected dApp asks for a signature or a
   transaction, the request opens on its own. Anything left undecided is
   listed under "Waiting for you".
@@ -31,7 +32,7 @@ Open the link icon at the top right of the Wallet tab.
 | Networks | Every EVM network in `src/wdk/networks.ts` that has its provider and bundler URL set |
 | Methods | `personal_sign`, `eth_signTypedData_v4`, `eth_sendTransaction` |
 
-Not supported yet: QR scanning and `wc:` deep links, contract deployment
+Not supported yet: `wc:` deep links, contract deployment
 through `eth_sendTransaction` (no `to`), batched calls
 (`wallet_sendCalls`), `personal_sign` on raw binary payloads (WDK's
 `sign()` takes text), and non-EVM networks. A dApp that *requires* an unsupported method or network
