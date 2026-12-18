@@ -64,7 +64,7 @@ export default function Password() {
       <ScreenHeader backStyle="plain" step={step} onBack={() => router.back()} />
       <Text variant="h1">Create a password</Text>
       <Text variant="body" color="textSecondary">
-        This password secures your wallet on this device. You'll need it to unlock the app going forward.
+        This password secures your wallet on this device. You&apos;ll need it to unlock the app going forward.
       </Text>
 
       <TextField

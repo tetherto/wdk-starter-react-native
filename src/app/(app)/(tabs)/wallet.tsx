@@ -282,7 +282,7 @@ function TokenRow({
           onPress={onRetryRow}
           style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}
         >
-          <Text variant="small" color="error">Couldn't load</Text>
+          <Text variant="small" color="error">Couldn&apos;t load</Text>
           <RefreshCw size={moderateScale(13)} color={theme.colors.error} />
         </Pressable>
       ) : (

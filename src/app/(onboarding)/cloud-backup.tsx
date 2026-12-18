@@ -46,7 +46,7 @@ export default function CloudBackup() {
         </View>
         <Text variant="h1" center>Backup your wallet to the cloud</Text>
         <Text variant="body" color="textSecondary" center style={{ marginTop: 8 }}>
-          Don't lose your wallet! Save an encrypted copy of your recovery phrase to your favorite cloud service.
+          Don&apos;t lose your wallet! Save an encrypted copy of your recovery phrase to your favorite cloud service.
         </Text>
       </View>
 

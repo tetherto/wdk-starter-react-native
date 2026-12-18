@@ -5,14 +5,12 @@
 # tens of minutes. Everything here runs on ubuntu-latest in a couple of minutes
 # and needs no secrets, so it is safe to run on any pull request.
 #
-# docs/CONTRIBUTING.md asks contributors to run `npm run typecheck` before a PR.
-# This workflow is what makes that instruction enforceable rather than optional.
+# docs/CONTRIBUTING.md asks contributors to run `npm run typecheck` and
+# `npm run lint` before a PR. This workflow is what makes that instruction
+# enforceable rather than optional. Lint fails on errors only; warnings are
+# reported but don't fail the job.
 #
 # Not included, and why:
-#   - `npm run lint` (`expo lint`): no ESLint config is committed and neither
-#     `eslint` nor `eslint-config-expo` is in devDependencies, so the first run
-#     triggers Expo's interactive setup. It would hang or fail here. Wire the
-#     config up first, then add a job.
 #   - `prettier --check`: prettier is installed but has no config file, so it
 #     falls back to its own defaults rather than prettier-config-standard. The
 #     tree does not currently match those defaults; enabling this needs a
@@ -79,6 +77,11 @@ jobs:
 
       - name: Typecheck
         run: npm run typecheck
+
+      # Same job as Typecheck so it reuses the install. The committed
+      # .wdk-bundle/ is enough for it; postinstall's regeneration isn't needed.
+      - name: Lint
+        run: npm run lint
 
   actionlint:
     name: Lint workflows
