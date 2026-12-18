@@ -6,8 +6,17 @@ signature and every transaction in the app.
 
 ## Setup
 
-1. Create a free project at <https://dashboard.walletconnect.com> and copy
-   its project ID.
+1. Create a free project at <https://dashboard.walletconnect.com>. When
+   asked what you're building, choose **Wallet**, not App: this starter is
+   the wallet side (WalletKit), and an App project is meant for dApps
+   (AppKit). Copy its project ID. You don't need the dashboard's other
+   products, such as Pay.
+
+   If you later restrict the project under Configurations → App IDs, add
+   this app's Android package and iOS bundle identifier, or the app is
+   refused: `ANDROID_PACKAGE_NAME` and `IOS_BUNDLE_IDENTIFIER` in `.env`,
+   or when those are blank the defaults in `app.json`
+   (`io.tether.wdk.starter.reactnative` on Android).
 2. Set `EXPO_PUBLIC_WALLETCONNECT_PROJECT_ID` in `.env`.
 3. Restart Metro with a clean cache (`npx expo start -c`) so the value is
    inlined.
@@ -113,3 +122,20 @@ It uses the same `EXPO_PUBLIC_WALLETCONNECT_PROJECT_ID` as the wallet, read
 from `.env`. Press Connect, paste the link in the wallet, then run each test
 and follow what it says to do in the wallet. Transaction tests run on
 Sepolia only.
+
+The transaction tests need a real bundler key: replace `YOUR_PIMLICO_KEY`
+in `EXPO_PUBLIC_EVM_ETHEREUM_BUNDLER_URL` (and `_PAYMASTER_URL`, if set)
+with a key from <https://dashboard.pimlico.io>, which is free for
+Sepolia, then restart Metro with `-c`. With the placeholder, the signing
+tests pass but every transaction fails, and the error the app logs is
+empty (`{"code":"UNKNOWN","message":""}`), so it doesn't point at the
+key. To check a key directly, from the project root:
+
+```sh
+set -a; . ./.env; set +a
+curl -s -X POST -H 'content-type: application/json' \
+  -d '{"jsonrpc":"2.0","id":1,"method":"eth_supportedEntryPoints","params":[]}' \
+  "$EXPO_PUBLIC_EVM_ETHEREUM_BUNDLER_URL"
+```
+
+A bad key answers `401 Unauthorized`.
