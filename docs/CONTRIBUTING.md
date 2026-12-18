@@ -2,16 +2,13 @@
 
 ## Branch strategy
 
-Three-tier structure:
+- **`main`** — the integration branch. Branch off it and open pull
+  requests against it. Don't commit directly here.
+- **Feature branches** — one per unit of work, named for the kind of
+  change (`feat/…`, `fix/…`, `docs/…`, `chore/…`), branched off `main`.
 
-- **`main`** — mirrors upstream `tetherto` reference repo. Don't commit
-  directly here.
-- **`develop`** — the long-lived integration branch. Feature branches
-  target this.
-- **`feature/*`** — one branch per unit of work, branched off `develop`.
-
-Flow: `feature/*` → PR into `develop` → (eventually) `develop` → `main` for
-upstream merge.
+`develop` hasn't received changes since April 2026 and is far behind
+`main`: a branch cut from it would undo most of the project's recent work.
 
 ## Before opening a PR
 
