@@ -68,8 +68,9 @@ markup/CSS:
 
 **Not yet built**, so you don't assume otherwise: restoring a wallet *from*
 a cloud backup (the download/decrypt side — upload works, download doesn't
-have a screen yet), and Tron/GasFree support (on hold — see
-`docs/WDK_INTEGRATION.md`).
+have a screen yet), and Solana and Tron in the Wallet tab: balances, sends
+and gasless transfers. Both chains can connect to dApps and sign for them
+(see `docs/WALLETCONNECT.md`).
 
 **A known, currently unresolved issue** worth reading about before you
 assume it's something you broke: EVM balance fetches can begin timing out

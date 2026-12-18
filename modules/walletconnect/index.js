@@ -132,14 +132,14 @@ async function createWalletConnectModule ({ config, emit }) {
      * Approve a pending proposal. `supportedNamespaces` is what the wallet is
      * willing to grant (chains, methods, events, accounts); it is intersected
      * with what the dApp asked for, and throws if a required chain or method
-     * is not covered.
+     * is not covered. `sessionProperties` is passed on to the dApp as it is.
      */
-    async approveSession ({ id, supportedNamespaces }) {
+    async approveSession ({ id, supportedNamespaces, sessionProperties }) {
       // Typed as a record keyed by id, but returned as a plain list.
       const proposal = Object.values(kit.getPendingSessionProposals()).find((pending) => pending.id === id)
       if (!proposal) throw new Error('This connection request has expired')
       const namespaces = buildApprovedNamespaces({ proposal, supportedNamespaces })
-      const session = await kit.approveSession({ id, namespaces })
+      const session = await kit.approveSession({ id, namespaces, sessionProperties })
       return sessionSummary(session)
     },
 

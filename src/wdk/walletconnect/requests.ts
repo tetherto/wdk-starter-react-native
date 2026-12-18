@@ -1,3 +1,6 @@
+import { sessionAccount } from './chains';
+import { base58Decode, base58Encode, hexDecode, utf8Decode } from './encoding';
+import { readSolanaTransaction, SIGNATURE_LENGTH, type SolanaTransactionInfo } from './solanaTransaction';
 import type { SessionRequest } from './types';
 
 /**
@@ -19,25 +22,29 @@ export interface DappTransaction {
   data: string;
 }
 
+/** A Tron transaction as TronWeb builds it. It is signed as it is. */
+export interface TronTransaction {
+  txID: string;
+  raw_data: { contract?: { type?: string; parameter?: { value?: unknown } }[]; fee_limit?: unknown };
+  raw_data_hex: string;
+  [field: string]: unknown;
+}
+
 export type ParsedRequest =
   | { kind: 'message'; address: string; message: string }
   | { kind: 'typedData'; address: string; typedData: TypedData }
   | { kind: 'transaction'; address: string; tx: DappTransaction }
+  | { kind: 'solanaTransaction'; address: string; serialized: string; tx: SolanaTransactionInfo }
+  | { kind: 'tronTransaction'; address: string; tx: TronTransaction }
   | { kind: 'unsupported'; reason: string };
 
 const ADDRESS = /^0x[0-9a-fA-F]{40}$/;
 const HEX = /^0x([0-9a-fA-F]{2})*$/;
 
-/** Strict UTF-8 decode of a 0x-hex string; null if the bytes aren't valid UTF-8. */
-function hexToUtf8(hex: string): string | null {
-  const bytes = new Uint8Array((hex.length - 2) / 2);
-  for (let i = 0; i < bytes.length; i++) bytes[i] = parseInt(hex.slice(2 + i * 2, 4 + i * 2), 16);
-  try {
-    return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
-  } catch {
-    return null;
-  }
-}
+const BINARY_MESSAGE: ParsedRequest = {
+  kind: 'unsupported',
+  reason: 'This message is raw binary data, which this wallet cannot sign yet.',
+};
 
 function parsePersonalSign(params: unknown): ParsedRequest {
   if (!Array.isArray(params) || typeof params[0] !== 'string' || typeof params[1] !== 'string') {
@@ -56,14 +63,91 @@ function parsePersonalSign(params: unknown): ParsedRequest {
   // the worklet boundary as JSON, so raw bytes can't be passed through.
   // Refuse non-text payloads rather than sign something other than what the
   // dApp asked for.
-  const message = hexToUtf8(raw);
-  if (message === null) {
+  const message = utf8Decode(hexDecode(raw)!);
+  return message === null ? BINARY_MESSAGE : { kind: 'message', address, message };
+}
+
+const MAX_BASE58_MESSAGE = 10_000;
+
+const isRecord = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object';
+
+/** `{ message, pubkey }`, the message being the bytes to sign in base58. */
+function parseSolanaMessage(params: unknown): ParsedRequest {
+  if (!isRecord(params) || typeof params.message !== 'string' || typeof params.pubkey !== 'string') {
+    return { kind: 'unsupported', reason: 'Malformed solana_signMessage request.' };
+  }
+  // Decoding base58 takes time that grows with the square of the length, and
+  // this runs each time the request screen renders.
+  if (params.message.length > MAX_BASE58_MESSAGE) return { kind: 'unsupported', reason: 'The message is too long.' };
+  const bytes = base58Decode(params.message);
+  if (!bytes) return { kind: 'unsupported', reason: 'The message is not valid base58.' };
+  // Same limit as personal_sign: the account signs text.
+  const message = utf8Decode(bytes);
+  return message === null ? BINARY_MESSAGE : { kind: 'message', address: params.pubkey, message };
+}
+
+/**
+ * `{ transaction }`, a serialized transaction in base64. The request names
+ * no account, so it is the one the session was approved for on this chain.
+ *
+ * The account signs a transaction only when it pays the fee and every other
+ * signature is already there (@tetherto/wdk-wallet-solana refuses the rest),
+ * so those cases are turned down here with a reason the user can read.
+ */
+function parseSolanaTransaction(params: unknown, request: SessionRequest): ParsedRequest {
+  if (!isRecord(params) || typeof params.transaction !== 'string') {
+    return { kind: 'unsupported', reason: 'Malformed solana_signTransaction request.' };
+  }
+  const tx = readSolanaTransaction(params.transaction);
+  if (!tx) return { kind: 'unsupported', reason: 'The transaction could not be read.' };
+
+  const address = sessionAccount(request.accounts, request.chainId);
+  if (!address) return { kind: 'unsupported', reason: 'This app was not given an account on this network.' };
+
+  const slot = tx.signers.indexOf(address);
+  if (slot < 0) return { kind: 'unsupported', reason: 'This transaction does not need a signature from your account.' };
+  if (slot > 0) {
     return {
       kind: 'unsupported',
-      reason: 'This message is raw binary data, which this wallet cannot sign yet.',
+      reason: 'Another account pays the fee of this transaction. This wallet cannot sign that kind yet.',
     };
   }
-  return { kind: 'message', address, message };
+  const unsigned = (i: number) => {
+    const at = tx.signaturesAt + i * SIGNATURE_LENGTH;
+    return tx.bytes.subarray(at, at + SIGNATURE_LENGTH).every((b) => b === 0);
+  };
+  if (tx.signers.some((_, i) => i > 0 && unsigned(i))) {
+    return {
+      kind: 'unsupported',
+      reason: 'This transaction needs another signature that is not there yet. This wallet cannot sign that kind yet.',
+    };
+  }
+  return { kind: 'solanaTransaction', address, serialized: params.transaction, tx };
+}
+
+/** `{ address, message }`, the message being plain text. */
+function parseTronMessage(params: unknown): ParsedRequest {
+  if (!isRecord(params) || typeof params.message !== 'string' || typeof params.address !== 'string') {
+    return { kind: 'unsupported', reason: 'Malformed tron_signMessage request.' };
+  }
+  return { kind: 'message', address: params.address, message: params.message };
+}
+
+/**
+ * `{ address, transaction }`. Older dApps wrap the transaction once more
+ * (`transaction.transaction`); both forms are accepted. The account checks
+ * that the ID matches the content and that the transaction is its own
+ * before it signs.
+ */
+function parseTronTransaction(params: unknown): ParsedRequest {
+  if (!isRecord(params) || typeof params.address !== 'string' || !isRecord(params.transaction)) {
+    return { kind: 'unsupported', reason: 'Malformed tron_signTransaction request.' };
+  }
+  const tx = isRecord(params.transaction.transaction) ? params.transaction.transaction : params.transaction;
+  if (typeof tx.txID !== 'string' || typeof tx.raw_data_hex !== 'string' || !isRecord(tx.raw_data)) {
+    return { kind: 'unsupported', reason: 'The transaction is incomplete.' };
+  }
+  return { kind: 'tronTransaction', address: params.address, tx: tx as TronTransaction };
 }
 
 /**
@@ -158,9 +242,39 @@ export function parseRequest(request: SessionRequest): ParsedRequest {
       return parseTypedData(request.params, request.chainId);
     case 'eth_sendTransaction':
       return parseSendTransaction(request.params, request.chainId);
+    case 'solana_signMessage':
+      return parseSolanaMessage(request.params);
+    case 'solana_signTransaction':
+      return parseSolanaTransaction(request.params, request);
+    case 'tron_signMessage':
+      return parseTronMessage(request.params);
+    case 'tron_signTransaction':
+      return parseTronTransaction(request.params);
     default:
       return { kind: 'unsupported', reason: `This wallet does not support ${request.method}.` };
   }
+}
+
+/**
+ * A message signature in the form the request's method answers with. The
+ * account returns hex on every chain.
+ */
+export function messageSignatureResult(method: string, signature: string): unknown {
+  if (method === 'solana_signMessage') return { signature: base58Encode(hexDecode(signature)!) };
+  if (method === 'tron_signMessage') return { signature };
+  return signature;
+}
+
+/** The answer to tron_signTransaction: the dApp's transaction with the signature added. */
+export function signedTronTransaction(tx: TronTransaction, signed: unknown): unknown {
+  const result = signed as Partial<TronTransaction> & { signature?: unknown } | null;
+  if (!result || !Array.isArray(result.signature) || result.signature.length === 0) {
+    throw new Error('The transaction could not be signed.');
+  }
+  if (result.txID !== tx.txID || result.raw_data_hex !== tx.raw_data_hex) {
+    throw new Error('The signed transaction is not the one the app asked for, so it was not returned.');
+  }
+  return result;
 }
 
 /** The `types` map as signers expect it: without the implicit EIP712Domain entry. */

@@ -26,16 +26,21 @@ Open the link icon at the top right of the Wallet tab.
 
 ## What is supported
 
-| | |
-|---|---|
-| Networks | Every EVM network in `src/wdk/networks.ts` that has its provider and bundler URL set |
-| Methods | `personal_sign`, `eth_signTypedData_v4`, `eth_sendTransaction` |
+| | Networks | Methods |
+|---|---|---|
+| EVM | Every EVM network in `src/wdk/networks.ts` that has its provider and bundler URL set | `personal_sign`, `eth_signTypedData_v4`, `eth_sendTransaction` |
+| Solana | Mainnet | `solana_signMessage`, `solana_signTransaction` |
+| Tron | Mainnet | `tron_signMessage`, `tron_signTransaction` |
+
+A dApp gets one address per row: the EVM address, the Solana address and
+the Tron address of the active account.
 
 Not supported yet: QR scanning and `wc:` deep links, contract deployment
 through `eth_sendTransaction` (no `to`), batched calls
-(`wallet_sendCalls`), `personal_sign` on raw binary payloads (WDK's
-`sign()` takes text), and non-EVM networks. A dApp that *requires* an unsupported method or network
-cannot connect; one that lists it as optional can.
+(`wallet_sendCalls`), messages that are raw binary data (WDK's `sign()`
+takes text), `solana_signAndSendTransaction` and
+`solana_signAllTransactions`. A dApp that *requires* an unsupported method
+or network cannot connect; one that lists it as optional can.
 
 ## How it works
 
@@ -84,6 +89,42 @@ Sponsorship is paid by whoever owns the paymaster key in `.env`, on every
 network, including Arbitrum and Polygon mainnet. A paymaster sponsorship
 policy is the place to limit what dApps can spend.
 
+### Solana and Tron
+
+On these two chains the wallet signs and hands the result back; the dApp
+sends the transaction. The transaction is signed exactly as the dApp built
+it, and the answer is checked against the request before it leaves the app.
+
+Both use the plain accounts, `@tetherto/wdk-wallet-solana` and
+`@tetherto/wdk-wallet-tron`, not the gasless ones. That is on purpose:
+
+- `@tetherto/wdk-wallet-solana-gasless` makes its paymaster the fee payer
+  and adds a payment instruction to everything it signs, so it cannot sign
+  a dApp's transaction unchanged.
+- `@tetherto/wdk-wallet-tron-gasfree` has no `signTransaction` at all, and
+  its address is the GasFree contract account, which no key can sign for.
+  It signs messages with the owner key, so the signature does not match the
+  address a dApp was given.
+
+The plain and the gasless account of a chain derive the same key from the
+seed. An app that keeps the gasless package for its own transfers can
+register the plain one under a second key in `wdk.config.js` and send dApp
+requests there: on Solana the address is the same; on Tron the dApp sees
+the owner address, not the GasFree address.
+
+What follows from signing unchanged:
+
+- **The account pays the fee**, in SOL or TRX. Nothing is sponsored.
+- **Solana:** the account must be the fee payer, and every other signature
+  must already be on the transaction. A transaction that a dApp pays for,
+  or one that is still waiting for another signer, is refused with a reason
+  (`@tetherto/wdk-wallet-solana` refuses to sign those).
+- **Tron:** the transaction must be built with hex addresses (TronWeb's
+  default), and must be the account's own.
+- **The request screen shows little.** Solana: which programs are
+  called. Tron: the contract type, its fee limit and its parameters. The app
+  has no Solana or Tron library outside the worklet to decode more.
+
 ### Things worth knowing before changing it
 
 - **The module only exists while the wallet is unlocked.** The worklet
@@ -111,5 +152,6 @@ npm run test-dapp     # builds the page and serves it on http://localhost:8765
 
 It uses the same `EXPO_PUBLIC_WALLETCONNECT_PROJECT_ID` as the wallet, read
 from `.env`. Press Connect, paste the link in the wallet, then run each test
-and follow what it says to do in the wallet. Transaction tests run on
-Sepolia only.
+and follow what it says to do in the wallet. Transactions are sent on
+Sepolia only; Solana and Tron transactions are signed and checked, never
+sent.
