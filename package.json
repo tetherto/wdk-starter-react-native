@@ -10,6 +10,7 @@
     "prebuild": "expo prebuild --clean",
     "lint": "expo lint",
     "typecheck": "tsc --noEmit",
+    "test": "node --experimental-strip-types --no-warnings --test 'src/**/*.test.mjs'",
     "postinstall": "wdk-worklet-bundler generate",
     "test-dapp": "node tools/walletconnect-test-dapp/serve.mjs"
   },
@@ -35,6 +36,7 @@
     "bufferutil": "^4.1.0",
     "expo": "^55.0.32",
     "expo-build-properties": "^55.0.13",
+    "expo-camera": "~55.0.23",
     "expo-clipboard": "^55.0.0",
     "expo-constants": "^55.0.16",
     "expo-file-system": "~55.0.26",

@@ -1,6 +1,6 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Pressable, View } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import * as Clipboard from 'expo-clipboard';
 import { ChevronRight } from 'lucide-react-native';
 import { useModule } from '@tetherto/wdk-react-native-core';
@@ -23,7 +23,9 @@ export default function WalletConnect() {
   const requests = useWalletConnect((s) => s.requests);
   const sessions = useWalletConnect((s) => s.sessions);
 
-  const [uri, setUri] = useState('');
+  // Set when opened from the QR scanner with a scanned `wc:` link.
+  const { uri: scannedUri } = useLocalSearchParams<{ uri?: string }>();
+  const [uri, setUri] = useState(scannedUri ?? '');
   const [pairing, setPairing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [disconnecting, setDisconnecting] = useState<string | null>(null);
@@ -36,8 +38,8 @@ export default function WalletConnect() {
     }
   };
 
-  const onConnect = async () => {
-    const trimmed = uri.trim();
+  const onConnect = async (link: string = uri) => {
+    const trimmed = link.trim();
     if (!trimmed.startsWith('wc:')) {
       setError('That is not a WalletConnect link. It should start with "wc:".');
       return;
@@ -56,6 +58,17 @@ export default function WalletConnect() {
       setPairing(false);
     }
   };
+
+  // Scanning the code already said "connect to this", so don't make the
+  // user press Connect as well. Once only: a failed attempt leaves the link
+  // in the field with its error, to retry by hand.
+  const autoConnected = useRef(false);
+  useEffect(() => {
+    if (!scannedUri || autoConnected.current || !isWalletConnectConfigured) return;
+    autoConnected.current = true;
+    onConnect(scannedUri);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [scannedUri]);
 
   const onDisconnect = async (topic: string) => {
     setDisconnecting(topic);
@@ -105,7 +118,7 @@ export default function WalletConnect() {
         {error ?? 'In the app you want to connect, choose WalletConnect and copy the link.'}
       </Text>
       <Button label="Paste" variant="secondary" onPress={onPaste} />
-      <Button label="Connect" onPress={onConnect} loading={pairing} disabled={uri.trim().length === 0} />
+      <Button label="Connect" onPress={() => onConnect()} loading={pairing} disabled={uri.trim().length === 0} />
 
       {proposals.length + requests.length > 0 && (
         <>
