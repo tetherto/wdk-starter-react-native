@@ -171,6 +171,9 @@ function parseTronTransaction(params: unknown): ParsedRequest {
   if (typeof tx.txID !== 'string' || typeof tx.raw_data_hex !== 'string' || !isRecord(tx.raw_data)) {
     return { kind: 'unsupported', reason: 'The transaction is incomplete.' };
   }
+  if (Array.isArray(tx.signature) && tx.signature.length > 0) {
+    return { kind: 'unsupported', reason: 'This transaction is already signed. This wallet cannot add a signature to it yet.' };
+  }
   // The account also signs a limit sent as text, which the request screen would not show.
   const fee = tx.raw_data.fee_limit;
   if (fee !== undefined && !Number.isSafeInteger(fee)) {

@@ -122,6 +122,7 @@ What follows from signing unchanged:
 - **Tron:** the transaction must be built with hex addresses (TronWeb's
   default), and must be the account's own. Contract types and fields not in
   `TRON_FIELDS` (`requests.ts`) are refused: they could not be shown faithfully.
+  So is a transaction that already carries a signature.
 - **The request screen shows little.** Solana: which programs are
   called. Tron: the contract type, its fee limit and its parameters, with
   token approvals and transfers spelled out. The app has no Solana or Tron
