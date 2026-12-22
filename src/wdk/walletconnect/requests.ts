@@ -134,6 +134,30 @@ function parseTronMessage(params: unknown): ParsedRequest {
 }
 
 /**
+ * The contract types that can be shown in full, with the fields the account
+ * signs. It ignores any other field, so a dApp could add one to mislead the user.
+ */
+const TRON_FIELDS = new Map([
+  ['TransferContract', ['owner_address', 'to_address', 'amount']],
+  ['TransferAssetContract', ['owner_address', 'to_address', 'asset_name', 'amount']],
+  ['TriggerSmartContract', ['owner_address', 'contract_address', 'data', 'call_value', 'call_token_value', 'token_id']],
+  ['FreezeBalanceV2Contract', ['owner_address', 'frozen_balance', 'resource']],
+  ['UnfreezeBalanceV2Contract', ['owner_address', 'unfreeze_balance', 'resource']],
+  ['DelegateResourceContract', ['owner_address', 'receiver_address', 'balance', 'resource', 'lock', 'lock_period']],
+  ['UnDelegateResourceContract', ['owner_address', 'receiver_address', 'balance', 'resource']],
+  ['WithdrawBalanceContract', ['owner_address']],
+  ['WithdrawExpireUnfreezeContract', ['owner_address']],
+  ['CancelAllUnfreezeV2Contract', ['owner_address']],
+]);
+
+/** Whether the account signs `value` as it is shown. It also takes others, but reads them as something else. */
+function signedAsShown(field: string, value: unknown): boolean {
+  if (field === 'resource') return value === 'ENERGY' || value === 'BANDWIDTH';
+  if (field === 'lock') return typeof value === 'boolean';
+  return Number.isSafeInteger(value) || (typeof value === 'string' && HEX.test(`0x${value.replace(/^0x/, '')}`));
+}
+
+/**
  * `{ address, transaction }`. Older dApps wrap the transaction once more
  * (`transaction.transaction`); both forms are accepted. The account checks
  * that the ID matches the content and that the transaction is its own
@@ -151,6 +175,12 @@ function parseTronTransaction(params: unknown): ParsedRequest {
   const fee = tx.raw_data.fee_limit;
   if (fee !== undefined && !Number.isSafeInteger(fee)) {
     return { kind: 'unsupported', reason: 'The transaction has an invalid fee limit.' };
+  }
+  const contract = (tx as TronTransaction).raw_data.contract?.[0];
+  const fields = TRON_FIELDS.get(contract?.type ?? '');
+  const value = contract?.parameter?.value;
+  if (!fields || !isRecord(value) || Object.entries(value).some(([k, v]) => !fields.includes(k) || !signedAsShown(k, v))) {
+    return { kind: 'unsupported', reason: 'This wallet cannot show everything in this transaction, so it cannot sign it.' };
   }
   return { kind: 'tronTransaction', address: params.address, tx: tx as TronTransaction };
 }

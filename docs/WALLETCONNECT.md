@@ -120,7 +120,8 @@ What follows from signing unchanged:
   or one that is still waiting for another signer, is refused with a reason
   (`@tetherto/wdk-wallet-solana` refuses to sign those).
 - **Tron:** the transaction must be built with hex addresses (TronWeb's
-  default), and must be the account's own.
+  default), and must be the account's own. Contract types and fields not in
+  `TRON_FIELDS` (`requests.ts`) are refused: they could not be shown faithfully.
 - **The request screen shows little.** Solana: which programs are
   called. Tron: the contract type, its fee limit and its parameters, with
   token approvals and transfers spelled out. The app has no Solana or Tron

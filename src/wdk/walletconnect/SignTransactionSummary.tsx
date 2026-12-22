@@ -63,7 +63,7 @@ export function SignTransactionSummary({ parsed }: { parsed: SignTransactionRequ
           </>
         )}
         <Row label="Content">
-          <Text variant="mono" mono>{JSON.stringify(contract?.parameter?.value ?? parsed.tx.raw_data, null, 2)}</Text>
+          <Text variant="mono" mono>{JSON.stringify(contract?.parameter?.value, null, 2)}</Text>
         </Row>
       </Card>
     </>
