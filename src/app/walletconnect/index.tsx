@@ -77,7 +77,8 @@ export default function WalletConnect() {
           <Text variant="tokenName">Not set up</Text>
           <Text variant="small" color="textSecondary" style={{ marginTop: 6 }}>
             Set EXPO_PUBLIC_WALLETCONNECT_PROJECT_ID in .env and restart Metro. A project ID is free at
-            dashboard.walletconnect.com — see docs/WALLETCONNECT.md.
+            dashboard.walletconnect.com: create a Wallet project, not an App one. See
+            docs/WALLETCONNECT.md.
           </Text>
         </Card>
       </Screen>

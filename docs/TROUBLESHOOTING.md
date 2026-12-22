@@ -283,12 +283,18 @@ the same way everything else on the screen already did. See
 
 **Symptom:** a failed send shows a raw, unhelpful blob like
 `{"code":"UNKNOWN","message":"","error":""}` directly in the UI.
-**Cause:** this specific "code: UNKNOWN, empty message" shape is a known,
-common pattern for bundler/paymaster auth failures — many bundler
-services deliberately return a generic, uninformative error for
-invalid/missing API keys rather than confirming which, for security
-reasons (an inference from the observed pattern, not confirmed against
-Pimlico's own docs directly). The old error handling did
+**Cause:** the bundler/paymaster refused the request, usually because the
+API key is missing or invalid (e.g. the `YOUR_PIMLICO_KEY` placeholder),
+and the reason was lost on the way to the app. Pimlico itself is clear
+about it: HTTP 401 with
+`{"statusCode":401,"error":"Unauthorized","message":"invalid 'apikey' query parameter"}`.
+But `abstractionkit` 0.3.8 (pinned by
+`@tetherto/wdk-wallet-evm-7702-gasless`) expects a JSON-RPC error object
+in `error`, reads `code` and `message` off that string, gets `undefined`
+for both, and throws an `Error` with an empty message; `pear-wrk-wdk` then
+wraps it as `UNKNOWN`. Tracked in
+tetherto/wdk-wallet-evm-7702-gasless#97. To check a key directly, see
+`WALLETCONNECT.md` → "Testing with the test dApp". The old error handling did
 `e?.message ?? 'Transfer failed'` — but an empty string isn't
 null/undefined, so `??` never fell through to a friendly message. Fixed
 in `useSend.ts` by detecting this pattern specifically and replacing it
