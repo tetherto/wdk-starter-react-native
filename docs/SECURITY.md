@@ -60,6 +60,44 @@ screen immediately after password entry (cloud-backup) reuse it without a
 second prompt. It's cleared the instant the wallet locks
 (`AutoLockOnBackground`) and is simply empty again after any cold start.
 
+## In-memory onboarding state
+
+`src/state/pendingMnemonic.ts` holds the phrase generated on `seed-hidden`
+until `password.tsx` commits it, in the same kind of plain Zustand store,
+**never persisted**. It replaced route params because the app handles
+`wdkstarterreactnative://` links and any route param can come from one: a
+link could hand the password screen someone else's phrase (#63). The
+onboarding layout clears it when onboarding ends.
+
+`src/state/pendingImport.ts` does the same for the import flow: it records
+that `import.tsx` just restored a wallet. `password.tsx` in any mode but
+`create` sets the app password without a wallet step, so it needs that
+record and redirects to `/` without it; otherwise a
+`password?mode=import` link (or any other mode) could replace the app
+password. `password.tsx` in create mode sets the same record once it has
+committed the wallet, for the case below where the app password then
+fails to save.
+
+## Onboarding screens opened while a wallet exists
+
+`welcome`, `seed-hidden` and `import` redirect to `/` unless the status is
+`noWallet` (`wdk/hooks/useNoWalletOnEntry.ts`), since a link can open them
+when a wallet is already on the device. They decide once, when the screen
+opens: `import.tsx` restores the wallet on its own screen, so the status is
+`unlocked` before it pushes `password`, and a check on every render would
+redirect it away mid-flow. `password` and the `cloud-*` screens aren't
+guarded, because `unlocked` is their normal status.
+
+One exception: if the status is `unlocked` because this onboarding just
+committed the wallet (an import, or a create whose app password failed to
+save), the person has left the password step, possibly before a password
+was set. These screens, opened again, then send them on to
+`password?mode=import` rather than `/`, because `/` would open the wallet
+with no app password, and `unlock.tsx` can't verify a password that was
+never set. A screen shown again with Back is not opened again: it keeps
+the answer it decided first, and its flow fails at the wallet commit,
+because WDK won't restore over an unlocked wallet.
+
 ## The lock/unlock chain, and real bugs it took to get right
 
 Three components work together: `AutoLockOnBackground` (calls `lock()` on
