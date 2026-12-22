@@ -21,8 +21,15 @@ module.exports = {
     },
     polygon: {
       package: '@tetherto/wdk-wallet-evm-7702-gasless'
+    },
+    // The plain (not gasless) Solana and Tron accounts: they are the ones
+    // that can sign a dApp's transaction as it is. See docs/WALLETCONNECT.md.
+    solana: {
+      package: '@tetherto/wdk-wallet-solana'
+    },
+    tron: {
+      package: '@tetherto/wdk-wallet-tron'
     }
-    // tron: still on hold — see config.ts's comment.
   },
   // Worklet modules. See docs/WALLETCONNECT.md.
   modules: {

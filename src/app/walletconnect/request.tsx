@@ -10,9 +10,17 @@ import { CHAINS, networkDisplayName, type NetworkId } from '@/wdk/networks';
 import { DappSummary } from '@/wdk/walletconnect/DappSummary';
 import { networkForChain, sessionAllows } from '@/wdk/walletconnect/chains';
 import { sendDappTransaction, type Evm7702Extension } from '@/wdk/walletconnect/sendTransaction';
+import { SignTransactionSummary } from '@/wdk/walletconnect/SignTransactionSummary';
+import { signedSolanaTransaction } from '@/wdk/walletconnect/solanaTransaction';
 import { TransactionSummary } from '@/wdk/walletconnect/TransactionSummary';
 import { WALLETCONNECT_MODULE } from '@/wdk/walletconnect/moduleConfig';
-import { parseRequest, signableTypes, type ParsedRequest } from '@/wdk/walletconnect/requests';
+import {
+  messageSignatureResult,
+  parseRequest,
+  signableTypes,
+  signedTronTransaction,
+  type ParsedRequest,
+} from '@/wdk/walletconnect/requests';
 import type { SessionRequest, WalletConnectApi } from '@/wdk/walletconnect/types';
 
 export default function Request() {
@@ -62,8 +70,8 @@ export default function Request() {
   };
 
   const parsed = parseRequest(request);
-  // Which of this wallet's accounts the dApp is asking to sign with. An EVM
-  // address is the same on every EVM network, so only the index matters.
+  // Which of this wallet's accounts the dApp is asking to sign with. Only
+  // the index matters: the account is then opened on the request's network.
   const owner = parsed.kind === 'unsupported' ? undefined : getAccountInfoFromAddress(parsed.address);
   const allowed = parsed.kind !== 'unsupported' && sessionAllows(request.accounts, request.chainId, parsed.address);
 
@@ -107,6 +115,12 @@ export default function Request() {
   );
 }
 
+/** What the Solana and Tron accounts add to the generic `useAccount()`. */
+interface SignTransactionExtension {
+  /** Solana: a base64 serialized transaction. Tron: a TronWeb transaction. */
+  signTransaction(tx: unknown): Promise<unknown>;
+}
+
 /**
  * Split out so `useAccount` is only ever mounted with a resolved network and
  * account index.
@@ -130,7 +144,7 @@ function Signer({
   onDone: (toast: string) => void;
 }) {
   const wc = useModule<WalletConnectApi>(WALLETCONNECT_MODULE);
-  const account = useAccount<Evm7702Extension>({ network, accountIndex });
+  const account = useAccount<Evm7702Extension & SignTransactionExtension>({ network, accountIndex });
   const accountName = useAccounts((s) => s.names[accountIndex]) ?? `Account ${accountIndex + 1}`;
   const [signing, setSigning] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -142,9 +156,12 @@ function Signer({
   const [failed, setFailed] = useState(false);
 
   const isTransaction = parsed.kind === 'transaction';
+  // A Solana or Tron transaction is signed and handed back: the dApp sends it.
+  const signsTransaction = parsed.kind === 'solanaTransaction' || parsed.kind === 'tronTransaction';
 
-  // What the dApp gets back: a signature, or the hash of the transaction.
-  const approve = async (onSubmitted: () => void): Promise<string> => {
+  // What the dApp gets back: a signature, a signed transaction, or the hash
+  // of the transaction that was sent.
+  const approve = async (onSubmitted: () => void): Promise<unknown> => {
     if (parsed.kind === 'transaction') {
       const node = { rpcUrl: CHAINS[network].evm?.provider, from: parsed.address };
       return sendDappTransaction(account.extension(), parsed.tx, node, onSubmitted);
@@ -152,7 +169,14 @@ function Signer({
     if (parsed.kind === 'message') {
       const result = await account.sign(parsed.message);
       if (!result.success || !result.signature) throw new Error(result.error ?? 'Signing failed.');
-      return result.signature;
+      return messageSignatureResult(request.method, result.signature);
+    }
+    if (parsed.kind === 'solanaTransaction') {
+      const signed = await account.extension().signTransaction(parsed.serialized);
+      return signedSolanaTransaction(parsed.tx, parsed.address, signed);
+    }
+    if (parsed.kind === 'tronTransaction') {
+      return signedTronTransaction(parsed.tx, await account.extension().signTransaction(parsed.tx));
     }
     const signature = await account.extension().signTypedData({
       domain: parsed.typedData.domain,
@@ -167,7 +191,7 @@ function Signer({
     setSigning(true);
     setError(null);
     let sent = false;
-    let result: string;
+    let result: unknown;
     try {
       result = await approve(() => {
         sent = true;
@@ -206,8 +230,10 @@ function Signer({
     <>
       <ScrollView style={{ flex: 1 }} showsVerticalScrollIndicator={false}>
         <DappSummary peer={request.peer} verify={request.verify} />
-        {isTransaction ? (
+        {parsed.kind === 'transaction' ? (
           <TransactionSummary tx={parsed.tx} network={network} />
+        ) : signsTransaction ? (
+          <SignTransactionSummary parsed={parsed} />
         ) : (
           <>
             <Text variant="label" style={{ marginTop: 18, marginBottom: 6 }}>
@@ -241,7 +267,9 @@ function Signer({
         <Text variant="small" color="textSecondary" style={{ marginTop: 14 }}>
           {isTransaction
             ? 'Sending runs this transaction on chain from your account. It cannot be undone. Only send what you understand.'
-            : 'Signing does not send a transaction or cost anything, but a signature can authorize actions on the app that asked for it. Only sign what you understand.'}
+            : signsTransaction
+              ? 'Signing lets the app send this transaction from your account, which pays its fee. Once sent it cannot be undone. Only sign what you understand.'
+              : 'Signing does not send a transaction or cost anything, but a signature can authorize actions on the app that asked for it. Only sign what you understand.'}
         </Text>
         {submitted && !failed && (
           <Text variant="small" color="textSecondary" style={{ marginTop: 10 }}>

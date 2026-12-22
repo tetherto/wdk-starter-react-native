@@ -37,8 +37,9 @@ package's own preload module), and `ethereum`/`arbitrum`/`polygon` (all
 three via `@tetherto/wdk-wallet-evm-7702-gasless` — one package, three
 network keys, since the worklet bundler doesn't care that they share an
 implementation; only the *runtime* config in `wdk/config.ts` differs per
-network). `tron` is deliberately absent — see "Networks currently in
-scope" below.
+network). `solana` and `tron` use the plain `@tetherto/wdk-wallet-solana`
+and `@tetherto/wdk-wallet-tron`, for dApp connections only — see "Networks
+currently in scope" below.
 
 The `postinstall` script (`wdk-worklet-bundler generate`) reads this
 config and produces `.wdk-bundle/wdk-worklet.bundle.js` — gitignored,
@@ -87,7 +88,8 @@ use `useWdkSession()`, not `useWalletManager().status` directly.
 | Ethereum | `@tetherto/wdk-wallet-evm-7702-gasless` | **Sepolia testnet**, by team decision |
 | Arbitrum | `@tetherto/wdk-wallet-evm-7702-gasless` | Real mainnet, by team decision |
 | Polygon | `@tetherto/wdk-wallet-evm-7702-gasless` | Real mainnet, by team decision |
-| Tron | `@tetherto/wdk-wallet-tron-gasfree` | **On hold** — gasfree.io is mid-migration to a new API version; not currently compiled into the worklet at all (see `wdk.config.js`) |
+| Solana | `@tetherto/wdk-wallet-solana` | Real mainnet. dApp connections only: no asset in the Wallet tab (see `docs/WALLETCONNECT.md`) |
+| Tron | `@tetherto/wdk-wallet-tron` | Real mainnet. dApp connections only, same as Solana |
 
 **Why Ethereum ≠ Arbitrum/Polygon's mainnet-vs-testnet choice:** the team
 explicitly decided Ethereum Sepolia is the only EVM testnet needed (it's
@@ -317,7 +319,8 @@ lock/unlock, password protection, cloud backup upload.
 
 Not yet built: cloud backup *restore* (download + decrypt to recover a
 wallet — `CloudBackupContext.downloadBackup()` exists and is ready, but no
-screen calls it yet), Tron/GasFree (on hold, see the network table above),
+screen calls it yet), Solana and Tron balances and sends (see the network
+table above),
 and a known, unresolved WDK-level issue where long-lived EVM RPC
 connections can begin timing out after an extended session (see
 `TROUBLESHOOTING.md`'s last entry) — this is inside WDK's own provider

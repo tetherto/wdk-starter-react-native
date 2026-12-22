@@ -24,7 +24,7 @@ export interface SessionProposal {
 export interface SessionRequest {
   id: number;
   topic: string;
-  /** CAIP-2, e.g. `eip155:11155111`. */
+  /** CAIP-2, e.g. `eip155:11155111` or `solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp`. */
   chainId: string;
   method: string;
   params: unknown;
@@ -52,6 +52,7 @@ export interface WalletConnectApi {
   approveSession(args: {
     id: number;
     supportedNamespaces: Record<string, SupportedNamespace>;
+    sessionProperties?: Record<string, string>;
   }): Promise<Session>;
   rejectSession(args: { id: number }): Promise<void>;
   respondRequest(args: { topic: string; id: number; result: unknown }): Promise<void>;
