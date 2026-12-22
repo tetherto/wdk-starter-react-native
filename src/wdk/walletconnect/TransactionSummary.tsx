@@ -11,7 +11,7 @@ function formatUnits(amount: bigint | string, decimals: number): string {
 }
 
 /** A token amount in its own units when the token is one this app knows, otherwise in base units. */
-function tokenAmount(token: string, network: string, amount: bigint): string {
+export function tokenAmount(token: string, network: string, amount: bigint): string {
   const asset = ASSETS.find(
     (a) => a.getNetwork() === network && a.getContractAddress()?.toLowerCase() === token.toLowerCase(),
   );
@@ -29,6 +29,16 @@ export function Row({ label, children }: { label: string; children: React.ReactN
   );
 }
 
+export function ApprovalWarning({ unlimited }: { unlimited: boolean }) {
+  return (
+    <Text variant="small" color="error" style={{ marginTop: 16 }}>
+      {unlimited
+        ? 'This lets the address below spend ALL of this token in your account, now and later, without asking you again.'
+        : 'This lets the address below spend this token from your account without asking you again.'}
+    </Text>
+  );
+}
+
 /**
  * What a dApp transaction does, as far as the wallet can tell. ERC-20
  * `approve` and `transfer` are spelled out; any other call is shown as raw
@@ -40,13 +50,7 @@ export function TransactionSummary({ tx, network }: { tx: DappTransaction; netwo
 
   return (
     <>
-      {call?.kind === 'approve' && (
-        <Text variant="small" color="error" style={{ marginTop: 16 }}>
-          {call.unlimited
-            ? 'This lets the address below spend ALL of this token in your account, now and later, without asking you again.'
-            : 'This lets the address below spend this token from your account without asking you again.'}
-        </Text>
-      )}
+      {call?.kind === 'approve' && <ApprovalWarning unlimited={call.unlimited} />}
       <Card style={{ marginTop: 16 }}>
         {call?.kind === 'approve' ? (
           <>

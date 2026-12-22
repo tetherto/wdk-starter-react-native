@@ -122,8 +122,9 @@ What follows from signing unchanged:
 - **Tron:** the transaction must be built with hex addresses (TronWeb's
   default), and must be the account's own.
 - **The request screen shows little.** Solana: which programs are
-  called. Tron: the contract type, its fee limit and its parameters. The app
-  has no Solana or Tron library outside the worklet to decode more.
+  called. Tron: the contract type, its fee limit and its parameters, with
+  token approvals and transfers spelled out. The app has no Solana or Tron
+  library outside the worklet to decode more.
 
 ### Things worth knowing before changing it
 

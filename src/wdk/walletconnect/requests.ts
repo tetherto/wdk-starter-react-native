@@ -25,7 +25,7 @@ export interface DappTransaction {
 /** A Tron transaction as TronWeb builds it. It is signed as it is. */
 export interface TronTransaction {
   txID: string;
-  raw_data: { contract?: { type?: string; parameter?: { value?: unknown } }[]; fee_limit?: unknown };
+  raw_data: { contract?: { type?: string; parameter?: { value?: Record<string, unknown> } }[]; fee_limit?: unknown };
   raw_data_hex: string;
   [field: string]: unknown;
 }
@@ -312,4 +312,13 @@ export function decodeCall(data: string): DecodedCall | null {
   if (selector === TRANSFER) return { kind: 'transfer', recipient: address, amount };
   // Wallets and dApps treat anything near 2^256-1 as "unlimited".
   return { kind: 'approve', spender: address, amount, unlimited: amount >= 1n << 255n };
+}
+
+/** The same for a Tron transaction: TRC-20 calls are encoded like ERC-20 ones. */
+export function decodeTronCall(tx: TronTransaction): DecodedCall | null {
+  const contract = tx.raw_data.contract?.[0];
+  const data = contract?.parameter?.value?.data;
+  if (contract?.type !== 'TriggerSmartContract' || typeof data !== 'string') return null;
+  const hex = `0x${data.replace(/^0x/, '')}`;
+  return HEX.test(hex) ? decodeCall(hex) : null;
 }
