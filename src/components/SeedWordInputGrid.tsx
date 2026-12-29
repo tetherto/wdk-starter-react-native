@@ -7,6 +7,10 @@ interface SeedWordInputGridProps {
   count: 12 | 24;
   words: string[];
   onChangeWords: (words: string[]) => void;
+  /** A full 12 or 24 word phrase was pasted: it replaces every box and sets the length. */
+  onPastePhrase: (words: string[], count: 12 | 24) => void;
+  /** The pasted words don't fit in the boxes from this one on. No box was changed. */
+  onPasteRejected: (pasted: number, room: number) => void;
 }
 
 /**
@@ -16,8 +20,11 @@ interface SeedWordInputGridProps {
  * TWO distinct input behaviors, handled separately and deliberately:
  *
  * 1. PASTE (multiple whitespace-separated words land in one box at once —
- *    the raw text has 2+ words in a single onChangeText call): distribute
- *    across this box and the following ones.
+ *    the raw text has 2+ words in a single onChangeText call): 12 or 24
+ *    words are a full phrase, so they replace every box and set the length.
+ *    Any other number goes into this box and the following ones, or is
+ *    rejected if it doesn't fit. Never drop words silently: the first 12
+ *    words of a 24-word phrase can be a valid phrase for another wallet.
  *
  * 2. TYPING one word at a time: auto-advance to the next box ONLY when the
  *    raw text ends with a trailing space — i.e. the person just pressed
@@ -29,7 +36,13 @@ interface SeedWordInputGridProps {
  *    box across the grid. Checking for the trailing space specifically is
  *    what distinguishes "still typing this word" from "just finished it."
  */
-export function SeedWordInputGrid({ count, words, onChangeWords }: SeedWordInputGridProps) {
+export function SeedWordInputGrid({
+  count,
+  words,
+  onChangeWords,
+  onPastePhrase,
+  onPasteRejected,
+}: SeedWordInputGridProps) {
   const theme = useTheme();
   const { moderateScale } = useResponsive();
   const inputRefs = useRef<Array<TextInput | null>>([]);
@@ -41,13 +54,23 @@ export function SeedWordInputGrid({ count, words, onChangeWords }: SeedWordInput
     const parts = rawText.trim().split(/\s+/).filter(Boolean);
 
     if (parts.length > 1) {
-      // Pasted a full phrase into this box — distribute across boxes.
-      const next = [...words];
-      for (let i = 0; i < parts.length && index + i < count; i++) {
-        next[index + i] = parts[i];
+      if (parts.length === 12 || parts.length === 24) {
+        onPastePhrase(parts, parts.length);
+        inputRefs.current[index]?.blur();
+        return;
       }
+
+      const room = count - index;
+      if (parts.length > room) {
+        onPasteRejected(parts.length, room);
+        return;
+      }
+
+      // Pasted part of a phrase — distribute across this box and the next ones.
+      const next = [...words];
+      parts.forEach((word, i) => { next[index + i] = word; });
       onChangeWords(next);
-      const lastFilled = Math.min(index + parts.length, count) - 1;
+      const lastFilled = index + parts.length - 1;
       if (lastFilled < count - 1) {
         inputRefs.current[lastFilled + 1]?.focus();
       } else {
