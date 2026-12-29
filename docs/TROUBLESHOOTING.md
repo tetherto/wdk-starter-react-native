@@ -434,6 +434,15 @@ whitespace"). Fixed by only advancing focus when the raw input has a
 trailing space (a deliberate "done with this word" signal), never on
 partial input. See `SeedWordInputGrid.tsx`'s own comments.
 
+**Symptom:** importing a 24-word recovery phrase opens a different, empty
+wallet.
+**Cause:** pasting 24 words with "12 words" selected kept the first 12 and
+dropped the rest without a message. About 1 time in 16, those 12 words are
+a valid phrase on their own. Fixed by switching to "24 words" when 24 words
+are pasted, and by showing an error for any other paste that doesn't fit.
+Pasting 12 words never switches from "24 words" to "12 words", because they
+can be the first half of a 24-word phrase.
+
 **Symptom:** on Android, an empty centered `TextInput`'s cursor appears
 right-aligned until the first character is typed.
 **Cause:** a known Android `TextInput` gravity-resolution quirk. Fixed by

@@ -34,6 +34,7 @@ export default function Import() {
   const [words, setWords] = useState<string[]>(Array(24).fill(''));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [pasteError, setPasteError] = useState<string | null>(null);
 
   const filled = words.slice(0, wordCount).filter((w) => w.trim().length > 0);
   const canImport = filled.length === wordCount;
@@ -41,6 +42,26 @@ export default function Import() {
   if (entry === 'checking') return <LoadingState />;
   if (entry === 'finishImport') return <Redirect href="/(onboarding)/password?mode=import" />;
   if (entry === 'blocked') return <Redirect href="/" />;
+
+  const onChangeWords = (next: string[]) => {
+    setPasteError(null);
+    setWords(next);
+  };
+
+  const onChangeCount = (count: 12 | 24) => {
+    setPasteError(null);
+    setWordCount(count);
+  };
+
+  const onPastePhrase = (phrase: string[], count: 12 | 24) => {
+    onChangeCount(count);
+    // Clears the boxes past the end too, so no word of an earlier phrase is left.
+    setWords(Array.from({ length: 24 }, (_, i) => phrase[i] ?? ''));
+  };
+
+  const onPasteRejected = (pasted: number, room: number) => {
+    setPasteError(`You pasted ${pasted} words, but there is only room for ${room} from that box. Nothing was changed.`);
+  };
 
   const onImport = async () => {
     setError(null);
@@ -66,11 +87,22 @@ export default function Import() {
       </Text>
 
       <View style={{ flexDirection: 'row', gap: 8, marginTop: 4 }}>
-        <Pill label="12 words" active={wordCount === 12} onPress={() => setWordCount(12)} />
-        <Pill label="24 words" active={wordCount === 24} onPress={() => setWordCount(24)} />
+        <Pill label="12 words" active={wordCount === 12} onPress={() => onChangeCount(12)} />
+        <Pill label="24 words" active={wordCount === 24} onPress={() => onChangeCount(24)} />
       </View>
 
-      <SeedWordInputGrid count={wordCount} words={words} onChangeWords={setWords} />
+      {/* Above the grid, not with the import error below it, so the keyboard doesn't cover it. */}
+      {pasteError ? (
+        <Text variant="small" color="error" style={{ marginTop: 8 }}>{pasteError}</Text>
+      ) : null}
+
+      <SeedWordInputGrid
+        count={wordCount}
+        words={words}
+        onChangeWords={onChangeWords}
+        onPastePhrase={onPastePhrase}
+        onPasteRejected={onPasteRejected}
+      />
 
       {error ? (
         <Text variant="small" color="error" style={{ marginBottom: 8 }}>{error}</Text>
