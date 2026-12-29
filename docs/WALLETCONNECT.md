@@ -89,6 +89,19 @@ Sponsorship is paid by whoever owns the paymaster key in `.env`, on every
 network, including Arbitrum and Polygon mainnet. A paymaster sponsorship
 policy is the place to limit what dApps can spend.
 
+### Typed data that is a user operation
+
+An `eth_signTypedData_v4` request is refused when its `types` contain
+`PackedUserOperation`, or when its `verifyingContract` is the EntryPoint v0.8
+or v0.9. The 7702 account signs typed data as the user's own address, so that
+signature would authorize the operation: whoever holds it could run it from
+the account. A dApp that wants a transaction has to ask with
+`eth_sendTransaction`.
+
+EntryPoint v0.6 and v0.7 are not in the list because they do not hash user
+operations as typed data. When adding support for a newer EntryPoint, add its
+address to `ENTRY_POINTS` in `requests.ts`.
+
 ### Solana and Tron
 
 On these two chains the wallet signs and hands the result back; the dApp
