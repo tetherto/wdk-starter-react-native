@@ -198,6 +198,27 @@ function wrongChain(what: string, named: unknown, chainId: string): ParsedReques
   return { kind: 'unsupported', reason: `The ${what} is for chain ${String(named)}, but the request came in on ${chainId}.` };
 }
 
+/**
+ * The EntryPoints that take a user operation signed as EIP-712 typed data,
+ * v0.8 and v0.9, in lower case. Older versions hash it in another way, so
+ * typed data cannot authorize an operation there.
+ */
+const ENTRY_POINTS = ['0x4337084d9e255ff0702461cf8895ce9e3b5ff108', '0x433709009b8330fda32311df1c2afa402ed8d009'];
+
+/**
+ * Whether typed data is an ERC-4337 user operation. The EVM accounts are
+ * EIP-7702 delegated EOAs, so the signature would be all that is needed to
+ * run the operation. `primaryType` proves nothing: the account ignores it and
+ * works the type out from `types`.
+ */
+function isUserOperation({ domain, types }: TypedData): boolean {
+  const contract = domain?.verifyingContract;
+  return (
+    types.PackedUserOperation !== undefined ||
+    (typeof contract === 'string' && ENTRY_POINTS.includes(contract.toLowerCase()))
+  );
+}
+
 function parseTypedData(params: unknown, chainId: string): ParsedRequest {
   if (!Array.isArray(params) || typeof params[0] !== 'string') {
     return { kind: 'unsupported', reason: 'Malformed typed-data request.' };
@@ -219,6 +240,12 @@ function parseTypedData(params: unknown, chainId: string): ParsedRequest {
 
   const mismatch = wrongChain('typed data', typedData.domain?.chainId, chainId);
   if (mismatch) return mismatch;
+  if (isUserOperation(typedData)) {
+    return {
+      kind: 'unsupported',
+      reason: 'This is a user operation: signing it would authorize a transaction from your account. This wallet does not sign those for apps.',
+    };
+  }
   return { kind: 'typedData', address, typedData: { ...typedData, domain: typedData.domain ?? {} } };
 }
 

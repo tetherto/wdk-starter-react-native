@@ -2,7 +2,7 @@
 // docs/WALLETCONNECT.md ("Testing with the test dApp").
 import { SignClient } from '@walletconnect/sign-client'
 import { createPublicClient, http, toHex, verifyMessage, verifyTypedData, parseEventLogs, erc20Abi, maxUint256, keccak256, sha256, recoverAddress, stringToBytes, hexToBytes, bytesToHex } from 'viem'
-import { entryPoint08Abi } from 'viem/account-abstraction'
+import { entryPoint08Abi, entryPoint08Address, getUserOperationTypedData } from 'viem/account-abstraction'
 import { sepolia } from 'viem/chains'
 
 /* global WC_PROJECT_ID */
@@ -155,6 +155,25 @@ function typedData (chainId) {
     domain: { name: 'WDK test dApp', version: '1', chainId },
     message: { from: address, contents: 'Hello from the WDK test dApp' }
   }
+}
+
+/** An empty user operation of the session account. It could not run: it has no gas. */
+function userOperation (chainId) {
+  return getUserOperationTypedData({
+    chainId,
+    entryPointAddress: entryPoint08Address,
+    userOperation: {
+      sender: address,
+      nonce: 0n,
+      callData: '0x',
+      callGasLimit: 0n,
+      verificationGasLimit: 0n,
+      preVerificationGas: 0n,
+      maxFeePerGas: 0n,
+      maxPriorityFeePerGas: 0n,
+      signature: '0x'
+    }
+  })
 }
 
 /**
@@ -337,6 +356,17 @@ const TESTS = [
     title: 'Typed data for another chain',
     expect: 'The wallet says the typed data is for chain 1. Tap Reject.',
     run: () => refused(request('eth_signTypedData_v4', [address, JSON.stringify(typedData(1))]), /for chain 1,/i)
+  },
+  {
+    group: 'Should be refused or flagged',
+    id: 'userop',
+    title: 'Typed data that is a user operation',
+    expect: 'The wallet says this is a user operation and does not offer to sign it. Tap Reject.',
+    run: () => {
+      const data = userOperation(Number(activeChain().split(':')[1]))
+      const json = JSON.stringify(data, (_, value) => typeof value === 'bigint' ? value.toString() : value)
+      return refused(request('eth_signTypedData_v4', [address, json]), /user operation/i)
+    }
   },
   {
     group: 'Should be refused or flagged',
