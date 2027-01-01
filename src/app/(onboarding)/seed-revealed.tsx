@@ -20,7 +20,7 @@ import { useResponsive } from '@/theme/responsive';
  * was already made on the previous screen.
  *
  * NOTE: unlike seed-hidden, the prototype does NOT bottom-pin this screen's
- * button — it flows naturally right after the copy-to-clipboard link. Don't
+ * button — it flows naturally after the copy-to-clipboard link and note. Don't
  * copy the marginTop:'auto' pattern from the previous screen here.
  */
 export default function SeedRevealed() {
@@ -68,6 +68,10 @@ export default function SeedRevealed() {
           {copied ? 'Copied' : 'Copy to clipboard'}
         </Text>
       </Pressable>
+
+      <Text variant="small" color="textSecondary" center style={{ marginBottom: moderateScale(12) }}>
+        Paste the copied phrase somewhere safe, then come back here. It&apos;s cleared from your clipboard after a minute, but only while this app is open.
+      </Text>
 
       <Button label="I have saved my phrase" onPress={onContinue} />
     </Screen>
