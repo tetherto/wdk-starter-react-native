@@ -2,6 +2,9 @@ import { AppState, Platform } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
 
 const CLEAR_AFTER_MS = 60_000;
+// Android refuses reads while the phone counts as locked, which can still be
+// the case just after it's unlocked.
+const WAIT_ON_RETURN_MS = Platform.OS === 'android' ? 1_000 : 0;
 
 let cancelPendingClear: (() => void) | undefined;
 
@@ -24,17 +27,24 @@ export async function copyRecoveryPhrase(phrase: string): Promise<void> {
 
   const clearAt = Date.now() + CLEAR_AFTER_MS;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  // On Android '' can mean the read was refused, so it gets a second try the next
+  // time the window has focus. iOS gets one, as reading can ask for permission.
+  let retryIfEmpty = Platform.OS === 'android';
 
   const pause = () => clearTimeout(timer);
   const resume = () => {
     pause();
-    timer = setTimeout(clear, Math.max(0, clearAt - Date.now()));
+    timer = setTimeout(clear, Math.max(WAIT_ON_RETURN_MS, clearAt - Date.now()));
   };
   const clear = async () => {
-    cancel();
-    if ((await Clipboard.getStringAsync()) === phrase) {
-      await Clipboard.setStringAsync('');
+    if (!retryIfEmpty) cancel();
+    const copied = await Clipboard.getStringAsync();
+    if (copied === '' && retryIfEmpty) {
+      retryIfEmpty = false;
+      return;
     }
+    cancel();
+    if (copied === phrase) await Clipboard.setStringAsync('');
   };
 
   const subscriptions =

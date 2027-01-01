@@ -84,7 +84,9 @@ fails to save.
 `src/wdk/recoveryPhraseClipboard.ts`, which clears the phrase a minute
 later, unless something else has been copied since. If the app is in the
 background at that point, it happens when the person comes back. Until then
-the phrase is also kept in memory, to compare it with the clipboard.
+the phrase is also kept in memory, to compare it with the clipboard. On
+Android an empty result can also mean the read was refused, so the app tries
+once more the next time it gets focus.
 
 This doesn't cover everything: if the app is closed before the phrase is
 cleared, it stays on the clipboard, and a keyboard with its own clipboard

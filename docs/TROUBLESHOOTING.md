@@ -448,9 +448,10 @@ string when the app comes back to the foreground, although there is text on
 the clipboard.
 **Cause:** since Android 10, only the app with window focus can read the
 clipboard, and `AppState` changes to `active` a moment before the window has
-focus. A refused read isn't an error, it just returns `''`. Read the
-clipboard on `AppState`'s Android-only `focus` event instead. See
-`src/wdk/recoveryPhraseClipboard.ts`.
+focus. Android also refuses while the phone counts as locked, which can still
+be the case just after it's unlocked. A refused read isn't an error, it just
+returns `''`. Read the clipboard a moment after `AppState`'s Android-only
+`focus` event instead. See `src/wdk/recoveryPhraseClipboard.ts`.
 
 **Symptom:** on Android, an empty centered `TextInput`'s cursor appears
 right-aligned until the first character is typed.
