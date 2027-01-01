@@ -1,10 +1,10 @@
 import React, { useState } from 'react';
 import { Pressable } from 'react-native';
 import { Redirect, useRouter } from 'expo-router';
-import * as Clipboard from 'expo-clipboard';
 import { Copy, Check } from 'lucide-react-native';
 import { Screen, ScreenHeader, Text, Button, SeedWordGrid } from '@/components';
 import { usePendingMnemonic } from '@/state/pendingMnemonic';
+import { copyRecoveryPhrase } from '@/wdk/recoveryPhraseClipboard';
 import { useTheme } from '@/theme';
 import { useResponsive } from '@/theme/responsive';
 
@@ -35,7 +35,7 @@ export default function SeedRevealed() {
   const words = mnemonic.trim().split(/\s+/).filter(Boolean);
 
   const onCopy = async () => {
-    await Clipboard.setStringAsync(mnemonic);
+    await copyRecoveryPhrase(mnemonic);
     setCopied(true);
     setTimeout(() => setCopied(false), 1800);
   };

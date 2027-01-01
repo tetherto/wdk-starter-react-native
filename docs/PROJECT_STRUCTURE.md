@@ -111,6 +111,8 @@ src/
     │                                    # the Arbitrum "USDT0" naming note
     ├── walletIdentity.ts              # DEFAULT_WALLET_ID — see ARCHITECTURE.md
     ├── passwordVault.ts               # Envelope-encrypted app password — see SECURITY.md
+    ├── recoveryPhraseClipboard.ts    # Copies the recovery phrase and clears it
+    │                                    # a minute later — see SECURITY.md
     ├── cloudBackupEncryption.ts       # wdk-utils wrapper for the backup payload
     ├── cryptoPolyfill.ts              # react-native-get-random-values import
     │                                    # (must be the first import in _layout.tsx)
