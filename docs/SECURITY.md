@@ -92,6 +92,11 @@ This doesn't cover everything: if the app is closed before the phrase is
 cleared, it stays on the clipboard, and a keyboard with its own clipboard
 history may keep a copy.
 
+To compare, the app has to read the clipboard. If something was copied from
+another app in the meantime, iOS 16+ may ask for permission to paste, and
+Android 12+ may show that the app pasted from the clipboard. Android 13+ also
+shows its "Copied" bubble again when the clipboard is emptied.
+
 ## Onboarding screens opened while a wallet exists
 
 `welcome`, `seed-hidden` and `import` redirect to `/` unless the status is
