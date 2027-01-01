@@ -45,6 +45,7 @@ export async function copyRecoveryPhrase(phrase: string): Promise<void> {
   const cancel = () => {
     pause();
     subscriptions.forEach((subscription) => subscription.remove());
+    if (cancelPendingClear === cancel) cancelPendingClear = undefined;
   };
 
   cancelPendingClear = cancel;
