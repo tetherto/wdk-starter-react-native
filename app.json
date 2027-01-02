@@ -33,6 +33,7 @@
       },
       "edgeToEdgeEnabled": true,
       "predictiveBackGestureEnabled": false,
+      "blockedPermissions": ["android.permission.RECORD_AUDIO"],
       "package": "io.tether.wdk.starter.reactnative",
       "statusBar": {
         "style": "light",
@@ -81,6 +82,14 @@
             "enableShrinkResourcesInReleaseBuilds": true,
             "extraProguardRules": "-dontwarn com.google.j2objc.annotations.ReflectionSupport\n-dontwarn com.google.j2objc.annotations.RetainedWith\n-dontwarn java.awt.Component"
           }
+        }
+      ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "The camera is used to scan QR codes for addresses, payment requests and WalletConnect links.",
+          "microphonePermission": false,
+          "recordAudioAndroid": false
         }
       ],
       "./modules/cloud-backup/withModularHeaders.js",

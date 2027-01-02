@@ -80,6 +80,12 @@ jobs:
       - name: Typecheck
         run: npm run typecheck
 
+      # Pure-logic unit tests (node:test, no extra dependencies). Lives in
+      # this job to reuse its install; .nvmrc's Node 22 runs the .ts sources
+      # directly through --experimental-strip-types.
+      - name: Unit tests
+        run: npm test
+
   actionlint:
     name: Lint workflows
     runs-on: ubuntu-latest

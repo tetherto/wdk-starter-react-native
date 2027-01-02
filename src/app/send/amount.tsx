@@ -1,6 +1,6 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useCallback } from 'react';
 import { View, Pressable, TextInput } from 'react-native';
-import { useRouter, useLocalSearchParams } from 'expo-router';
+import { useRouter, useLocalSearchParams, useFocusEffect } from 'expo-router';
 import BigNumber from 'bignumber.js';
 import { ScanLine, ArrowUpDown } from 'lucide-react-native';
 import { validateBitcoinAddress, validateEVMAddress } from '@tetherto/wdk-utils';
@@ -11,12 +11,13 @@ import { useWdkBalances } from '@/wdk/hooks/useWalletData';
 import { usePrices } from '@/wdk/pricing';
 import { ASSETS } from '@/wdk/assets';
 import { useToast } from '@/state/toast';
+import { useScanResult } from '@/state/scanResult';
 
 type AmountMode = 'crypto' | 'fiat';
 
 /**
  * Send — amount. Matches the prototype's `send-amount` screen: a "To" card
- * (address entry + Scan, "coming soon" per Phase 1 scope), a large centered
+ * (address entry + Scan, which opens the QR scanner), a large centered
  * amount input with a crypto/fiat toggle and live conversion, an "Available"
  * row with a working Max button, bottom-pinned Review.
  *
@@ -30,7 +31,10 @@ export default function SendAmount() {
   const router = useRouter();
   const theme = useTheme();
   const { moderateScale } = useResponsive();
-  const { tokenId } = useLocalSearchParams<{ tokenId: string }>();
+  // `recipient` and `amount` arrive pre-filled when this screen is opened
+  // from a scanned QR code (see app/scan).
+  const params = useLocalSearchParams<{ tokenId: string; recipient?: string; amount?: string }>();
+  const { tokenId } = params;
 
   const asset = ASSETS.find((a) => a.getId() === tokenId);
   const balances = useWdkBalances();
@@ -38,7 +42,7 @@ export default function SendAmount() {
   const { prices } = usePrices(asset ? [asset.getSymbol()] : []);
   const price = asset ? prices[asset.getSymbol()] : null;
 
-  const [recipient, setRecipient] = useState('');
+  const [recipient, setRecipient] = useState(params.recipient ?? '');
   const [mode, setMode] = useState<AmountMode>('crypto');
   // The ONE source of truth, always in crypto units, at full precision.
   // Toggling modes NEVER writes to this — only typing does. This is the fix
@@ -49,11 +53,28 @@ export default function SendAmount() {
   // rounded number) — e.g. 10 USDT could silently become 9.996438 USDT
   // after two toggles, with no typing in between, purely from switching
   // views back and forth.
-  const [canonicalCrypto, setCanonicalCrypto] = useState<BigNumber | null>(null);
+  const [canonicalCrypto, setCanonicalCrypto] = useState<BigNumber | null>(() => parseScannedAmount(params.amount));
   // What's actually shown/edited in the big input right now — may be a
   // rounded DISPLAY of canonicalCrypto, but is never itself fed back into
   // canonicalCrypto except when the person is directly typing.
-  const [inputText, setInputText] = useState('');
+  const [inputText, setInputText] = useState(() => (parseScannedAmount(params.amount) ? params.amount! : ''));
+
+  // A scan started from this screen's Scan button comes back through
+  // useScanResult when the scanner closes. A requested amount is taken in
+  // crypto units, so switch the input back to crypto to show it as is.
+  useFocusEffect(
+    useCallback(() => {
+      const scanned = useScanResult.getState().take(tokenId);
+      if (!scanned) return;
+      setRecipient(scanned.recipient);
+      const amount = parseScannedAmount(scanned.amount);
+      if (amount) {
+        setMode('crypto');
+        setCanonicalCrypto(amount);
+        setInputText(scanned.amount!);
+      }
+    }, [tokenId]),
+  );
 
   const addressCheck = useMemo(() => {
     if (!recipient.trim() || !asset) return null;
@@ -166,16 +187,14 @@ export default function SendAmount() {
       <Card style={{ marginBottom: 14 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
           <Text variant="small" color="textSecondary">To</Text>
-          {/* Visibly disabled — consistent with every other "coming soon"
-              control in the app (Scan/Swap/Buy on Home). Was previously
-              full brand color/opacity, indistinguishable from a live
-              control. */}
           <Pressable
-            onPress={() => {useToast.getState().show('Scan coming soon')}}
-            style={{ flexDirection: 'row', alignItems: 'center', gap: 6, zIndex: 100, opacity: 0.6 }}
+            accessibilityRole="button"
+            accessibilityLabel="Scan a QR code"
+            onPress={() => router.push({ pathname: '/scan', params: { assetId: asset.getId() } })}
+            style={{ flexDirection: 'row', alignItems: 'center', gap: 6, zIndex: 100 }}
           >
-            <ScanLine size={moderateScale(14)} color={theme.colors.textSecondary} />
-            <Text variant="body" color="textSecondary" style={{ fontWeight: '500' }}>Scan</Text>
+            <ScanLine size={moderateScale(14)} color={theme.colors.brand} />
+            <Text variant="body" color="brand" style={{ fontWeight: '500' }}>Scan</Text>
           </Pressable>
         </View>
         <TextInput
@@ -262,4 +281,15 @@ export default function SendAmount() {
       </View>
     </Screen>
   );
+}
+
+/** A scanned amount as a positive number, or null if there isn't a usable one. */
+function parseScannedAmount(amount: string | undefined): BigNumber | null {
+  if (!amount) return null;
+  try {
+    const n = new BigNumber(amount);
+    return n.isFinite() && n.isGreaterThan(0) ? n : null;
+  } catch {
+    return null; // see onChangeAmount: BigNumber throws on bad input
+  }
 }

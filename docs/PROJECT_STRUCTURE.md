@@ -31,6 +31,9 @@ src/
 │   ├── receive/
 │   │   ├── _layout.tsx               # Mounts its own <Toast/> — see the note below
 │   │   └── index.tsx                 # Network/token picker, QR, copy/share
+│   ├── scan/
+│   │   ├── _layout.tsx               # Also mounts its own <Toast/> — same reason
+│   │   └── index.tsx                 # QR scanner; parsing lives in src/wdk/scan/
 │   ├── send/
 │   │   ├── _layout.tsx               # Also mounts its own <Toast/> — same reason
 │   │   ├── index.tsx                 # Pick a token to send
