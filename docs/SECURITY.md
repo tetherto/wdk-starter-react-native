@@ -78,6 +78,25 @@ password. `password.tsx` in create mode sets the same record once it has
 committed the wallet, for the case below where the app password then
 fails to save.
 
+## The recovery phrase on the clipboard
+
+"Copy to clipboard" on `seed-revealed` goes through
+`src/wdk/recoveryPhraseClipboard.ts`, which clears the phrase a minute
+later, unless something else has been copied since. If the app is in the
+background at that point, it happens when the person comes back. Until then
+the phrase is also kept in memory, to compare it with the clipboard. On
+Android an empty result can also mean the read was refused, so the app tries
+once more the next time it gets focus.
+
+This doesn't cover everything: if the app is closed before the phrase is
+cleared, it stays on the clipboard, and a keyboard with its own clipboard
+history may keep a copy.
+
+To compare, the app has to read the clipboard. If something was copied from
+another app in the meantime, iOS 16+ may ask for permission to paste, and
+Android 12+ may show that the app pasted from the clipboard. Android 13+ also
+shows its "Copied" bubble again when the clipboard is emptied.
+
 ## Onboarding screens opened while a wallet exists
 
 `welcome`, `seed-hidden` and `import` redirect to `/` unless the status is
